@@ -65,6 +65,60 @@ run_spawn() {
     "$id" "$PROJECT_DIR" "$@"
 }
 
+# A pilot is the interactive shaping session the captain talks to directly. Its
+# spawn takes the same isolated copy a scout does, records kind=pilot with no
+# delivery posture, and launches on claude by default even when the crew harness
+# names another adapter, and its launch instructions carry the pilot role rather
+# than the crewmate one that forbids addressing the captain.
+test_pilot_spawn_records_kind_and_defaults_to_claude() {
+  local rec id out status meta launch
+  id='pool-pilot-meta-r14'
+  rec=$(make_case pilot-meta "$id")
+  read_case_record "$rec"
+  out=$(run_spawn "$id" --pilot)
+  status=$?
+  expect_code 0 "$status" "a pilot spawn should launch from the pooled copy"$'\n'"$out"
+  assert_contains "$out" "spawned $id harness=claude kind=pilot" \
+    "a pilot spawn did not default to claude despite the codex crew harness"
+  meta="$HOME_DIR/state/$id.meta"
+  assert_grep "kind=pilot" "$meta" "the pilot spawn did not record kind=pilot"
+  assert_grep "harness=claude" "$meta" "the pilot spawn did not record its claude harness"
+  assert_grep "worktree=$POOL_DIR" "$meta" "the pilot spawn did not record its isolated copy"
+  ! grep -q '^mode=' "$meta" || fail "the pilot spawn recorded a delivery mode"
+  ! grep -q '^yolo=' "$meta" || fail "the pilot spawn recorded a merge posture"
+  ! grep -q '^branch=' "$meta" || fail "the pilot spawn recorded a ship branch"
+  launch="$HOME_DIR/data/$id/launch-brief.md"
+  assert_grep "You are a pilot: an interactive shaping partner launched by firstmate" "$launch" \
+    "the pilot launch brief did not carry the pilot role"
+  assert_grep "including any rule that a worker never addresses the captain" "$launch" \
+    "the pilot role did not supersede the never-address-the-captain rule"
+  assert_no_grep "You are a crewmate" "$launch" "the pilot launch brief carried the crewmate identity"
+  assert_no_grep "or address the captain" "$launch" "the pilot launch brief still forbade addressing the captain"
+  pass "fm-spawn: --pilot records kind=pilot with no delivery posture, defaults to claude, and carries the pilot role"
+}
+
+test_pilot_spawn_refuses_ship_only_flags_and_batches() {
+  local rec id out status
+  id='pool-pilot-flags-r15'
+  rec=$(make_case pilot-flags "$id")
+  read_case_record "$rec"
+  out=$(run_spawn "$id" --pilot --mode direct-PR)
+  status=$?
+  [ "$status" -ne 0 ] || fail "a pilot spawn carrying --mode should exit non-zero"
+  assert_contains "$out" "--mode applies only to ship spawns" "a pilot spawn did not refuse --mode"
+  out=$(run_spawn "$id" --pilot --yolo on)
+  status=$?
+  [ "$status" -ne 0 ] || fail "a pilot spawn carrying --yolo should exit non-zero"
+  assert_contains "$out" "--yolo applies only to ship spawns" "a pilot spawn did not refuse --yolo"
+  assert_absent "$HOME_DIR/state/$id.meta" "a refused pilot spawn wrote task metadata"
+  out=$(run_spawn "$id=$PROJECT_DIR" --pilot)
+  status=$?
+  [ "$status" -ne 0 ] || fail "a pilot batch spawn should exit non-zero"
+  assert_contains "$out" "batch dispatch does not support --pilot" "a pilot batch spawn was not refused"
+  assert_absent "$HOME_DIR/state/$id.meta" "a refused pilot batch wrote task metadata"
+  pass "fm-spawn: a pilot spawn refuses the ship delivery flags and batch dispatch"
+}
+
 test_remote_seeded_home_spawns_from_treehouse_pool() {
   local rec id out status lock
   id='pool-remote-seeded-r13'
@@ -1379,6 +1433,8 @@ test_opt_in_still_refuses_an_unclean_slot_first() {
 }
 
 test_remote_seeded_home_spawns_from_treehouse_pool
+test_pilot_spawn_records_kind_and_defaults_to_claude
+test_pilot_spawn_refuses_ship_only_flags_and_batches
 test_pool_slot_claim_follows_the_spawn_outcome
 test_refused_launch_leaves_the_pool_for_a_retry_and_a_second_task
 test_refused_launch_spares_per_id_paths_under_a_contended_spawn_lock

@@ -84,7 +84,12 @@
 # declared scratch and the report at data/<task-id>/report.md is the work
 # product. Teardown proceeds only once the report exists and the shared
 # unresolved-decision completion gate verifies its captain-held inventory.
-# A scratch copy (kind=scout) and a --force run discard untracked content.
+# A pilot task (kind=pilot, the interactive shaping session) is carved out the same
+# way: its worktree is scratch, and teardown proceeds only once data/<task-id>/
+# holds at least one of the artifacts a session produces (map.md, spec.md, or
+# decisions.md) and the same completion gate passes. The backlog item closes with no
+# artifact link, and data/<task-id>/ is kept.
+# A scratch copy (kind=scout or kind=pilot) and a --force run discard untracked content.
 # Treehouse's return resets with `git clean -fd`, which never deletes a nested
 # git repository, so the pool slot stays dirty and later checkouts skip it.
 # Before that return, teardown runs `git clean -ffdq` in the copy, and a forced
@@ -1799,9 +1804,25 @@ work_is_landed() {
   content_in_default
 }
 
+# The artifact that proves a pilot session produced something: the map for a
+# wayfinder, else the spec, else the decisions record. Prints its file name and
+# fails when the session left none of them.
+pilot_primary_artifact() {
+  local name
+  for name in map.md spec.md decisions.md; do
+    if [ -f "$DATA/$ID/$name" ]; then
+      printf '%s' "$name"
+      return 0
+    fi
+  done
+  return 1
+}
+
 # The completion links this teardown already holds locally. A scout's
-# deliverable is its report, a local-only ship lands on local main, and every
-# other ship carries the PR recorded on its own record.
+# deliverable is its report, a pilot's is its map, spec, or decisions record (no
+# link), a
+# local-only ship lands on local main, and every other ship carries the PR
+# recorded on its own record.
 BACKLOG_DONE_ARGS=()
 backlog_done_args() {
   local data_relative
@@ -1810,6 +1831,11 @@ backlog_done_args() {
     scout)
       data_relative=$(fm_backlog_data_relative "$DATA") || return 1
       BACKLOG_DONE_ARGS=(--report "$data_relative/$ID/report.md")
+      ;;
+    pilot)
+      # tasks-axi links only a data/<id>/report.md as a report and the pending-close
+      # validator accepts no other artifact argument, so a pilot closes with no
+      # link; its artifacts stay under data/<id>/.
       ;;
     *)
       if [ "$MODE" = local-only ]; then
@@ -2115,7 +2141,7 @@ validate_worktree_teardown_safety() {
   [ -d "$WT" ] || return 0
   [ "$FORCE" != "--force" ] || return 0
   case "$KIND" in
-    secondmate|scout) return 0 ;;
+    secondmate|scout|pilot) return 0 ;;
   esac
 
   if ! dirty_raw=$(git -C "$WT" status --porcelain --untracked-files=all 2>/dev/null); then
@@ -3651,6 +3677,20 @@ if [ "$KIND" = secondmate ] && [ "$FORCE" = "--force" ]; then
   cleanup_firstmate_home_children "$HOME_PATH" || exit $?
 fi
 
+if [ "$KIND" = pilot ] && [ "$FORCE" != "--force" ]; then
+  if ! pilot_primary_artifact >/dev/null; then
+    echo "REFUSED: pilot task $ID has no map.md, spec.md, or decisions.md under $DATA/$ID/." >&2
+    echo "Those files are the work product. Have the pilot write them, or use --force after explicit discard approval." >&2
+    exit 1
+  fi
+  if ! FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_DATA_OVERRIDE="$DATA" \
+      FM_CONFIG_OVERRIDE="$CONFIG" "$SCRIPT_DIR/fm-captain-hold.sh" verify "$ID" >/dev/null; then
+    echo "REFUSED: pilot task $ID has not passed the captain-call completion gate." >&2
+    echo "Inventory its open questions through bin/fm-captain-hold.sh before teardown." >&2
+    exit 1
+  fi
+fi
+
 if [ "$KIND" = scout ] && [ "$FORCE" != "--force" ]; then
   REPORT="$DATA/$ID/report.md"
   if [ ! -f "$REPORT" ]; then
@@ -3704,7 +3744,7 @@ if [ -n "$X_REQUEST" ]; then
   echo "warning: task $ID still carries an unreconciled Relay request link ($X_REQUEST) on its task record." >&2
 fi
 
-if [ "$BACKEND" = orca ] && [ "$KIND" != scout ] && [ "$KIND" != secondmate ] && [ "$FORCE" != "--force" ]; then
+if [ "$BACKEND" = orca ] && [ "$KIND" != scout ] && [ "$KIND" != pilot ] && [ "$KIND" != secondmate ] && [ "$FORCE" != "--force" ]; then
   if ! inspectable_git_worktree "$WT"; then
     echo "REFUSED: Orca ship task $ID has no inspectable git worktree at ${WT:-<missing>}." >&2
     echo "Cannot verify dirty or unlanded work; restore the worktree path or get explicit OK to discard, then --force." >&2
@@ -4013,10 +4053,10 @@ elif [ -d "$WT" ] && [ "$KIND" != secondmate ]; then
   # the project. teardown_treehouse_return tolerates transient and stale git locks
   # left by a killed crew process; see the script header for retry and stale-lock proof.
   post_lock_cleanup_check=
-  if [ "$FORCE" != "--force" ] && [ "$KIND" != scout ] && [ "$KIND" != secondmate ]; then
+  if [ "$FORCE" != "--force" ] && [ "$KIND" != scout ] && [ "$KIND" != pilot ] && [ "$KIND" != secondmate ]; then
     post_lock_cleanup_check=validate_worktree_teardown_safety
   fi
-  if [ "$KIND" = scout ] || [ "$FORCE" = "--force" ]; then
+  if [ "$KIND" = scout ] || [ "$KIND" = pilot ] || [ "$FORCE" = "--force" ]; then
     teardown_scrub_scratch_copy "$WT" || exit 1
   fi
   wt_pool_slot=0
@@ -4189,7 +4229,7 @@ else
 fi
 fm_lock_release "$META_LOCK"
 META_LOCK_HELD=0
-if [ "$KIND" != scout ] && [ "$KIND" != secondmate ] && [ "$MODE" != local-only ]; then
+if [ "$KIND" != scout ] && [ "$KIND" != pilot ] && [ "$KIND" != secondmate ] && [ "$MODE" != local-only ]; then
   "$FM_ROOT/bin/fm-fleet-sync.sh" "$PROJ" || true
 fi
 # A secondmate retirement may remove the home containing an overridden control

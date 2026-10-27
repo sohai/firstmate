@@ -16,11 +16,30 @@
 # PR instead of shipping a new one).
 # Usage: fm-brief.sh <task-id> <repo-name> --mode <no-mistakes|direct-PR|local-only> [--branch-prefix <prefix>] [--base-branch <branch>] [--forge <none|gerrit|forgejo|external> [--shape squash]] [--pr <auto|manual>] [--herdr-lab]
 #        fm-brief.sh <task-id> <repo-name> --scout [--base-branch <branch>] [--herdr-lab]
+#        fm-brief.sh <task-id> <repo-name> --pilot --approach <grill-with-docs|grill-me|wayfinder> [--base-branch <branch>] [--herdr-lab]
 #        fm-brief.sh <task-id> --secondmate {<project>...|--no-projects}
 #   --scout writes the scout contract instead: the deliverable is a report at
 #   data/<task-id>/report.md (no branch, no push, no PR) and the worktree is scratch.
 #   It offers the Lavish review loop only when `fm-bootstrap.sh lavish-compatible`
 #   confirms the legacy board-compatibility floor; otherwise it asks for a text report.
+#   --pilot writes the pilot contract: an interactive shaping session the captain
+#   holds directly with the worker in its own terminal, the one worker kind
+#   that addresses the captain (AGENTS.md section 1; the pilot-sessions skill
+#   owns when to launch one and how firstmate files its output). It requires
+#   --approach, which names the Matt Pocock skill the pilot runs and is
+#   refused elsewhere. A pilot never edits the project, pushes, opens a PR, or
+#   dispatches work; its worktree is scratch for reading and throwaway
+#   prototypes, and everything durable goes under data/<task-id>/ (spec.md,
+#   map.md for wayfinder, decisions.md, glossary.md, tickets/<n>-<slug>.md).
+#   On every launch it first resumes from whatever already sits there, and it
+#   reports only done (with the artifact paths) or a genuine blocker, because a
+#   pilot waiting on the captain is healthy. The pilot's role identity comes from
+#   bin/fm-dod-lib.sh at spawn like every worker's. The home include (below)
+#   still applies to a pilot, but the pilot brief's "Talking to the captain"
+#   section explicitly supersedes any rule there that a worker never addresses
+#   the captain, so the include's engineering guidance survives while its
+#   translation rule does not; the include's own header already defers to every
+#   other section.
 #   --secondmate writes a persistent secondmate charter. The project list
 #   is cloned into the secondmate home, while the natural-language scope
 #   tells the main firstmate when to route work there; routine churn stays in its own home;
@@ -112,13 +131,13 @@
 # disagrees, so an adjusted brief and the recorded task metadata cannot drift
 # apart.
 # Ship briefs begin with a worktree-isolation assertion before the branch step.
-# Both crewmate scaffolds carry one shared rule against administering the
+# Every crewmate scaffold carries one shared rule against administering the
 # infrastructure every lane shares - the no-mistakes daemon and the worktree pool
-# their own slot came from - so ship and scout cannot drift apart. A secondmate
+# their own slot came from - so ship, scout, and pilot cannot drift apart. A secondmate
 # charter omits it: that home allocates and returns slots for its own crewmates.
-# --mode, --forge, --shape, and --pr are refused on scout and secondmate scaffolds: a
-# scout's deliverable is a report rather than a merge, and a charter is not a
-# delivery contract.
+# --mode, --forge, --shape, and --pr are refused on scout, pilot, and secondmate
+# scaffolds: a scout's deliverable is a report and a pilot's is its shaping
+# artifacts rather than a merge, and a charter is not a delivery contract.
 # There is no --yolo flag here. The worker never owns merge decisions, so yolo is
 # a spawn-time and firstmate-side input only (AGENTS.md section 7).
 # Every scaffold's status protocol distinguishes the configured
@@ -143,8 +162,8 @@
 # fm-dod-lib.sh to every ship/scout launch brief, so this file never becomes a
 # second owner of a contract that must stay current across relaunches.
 # A home may carry standing worker instructions without editing this tracked
-# script: when config/brief-include.md exists under the active home, ship and
-# scout scaffolds append its text verbatim as their last section, "# Home brief
+# script: when config/brief-include.md exists under the active home, ship,
+# scout, and pilot scaffolds append its text verbatim as their last section, "# Home brief
 # additions", which defers to every other section of the brief. It goes last
 # because the machine-read `# Task` heading resolves to its first match, so
 # appended text can never shadow it; a later scout promotion appends its ship
@@ -219,6 +238,8 @@ case "$CONFIG" in /*) ;; *) CONFIG="$PWD/$CONFIG" ;; esac
 KIND=ship
 HERDR_LAB=0
 NO_PROJECTS=0
+APPROACH=
+APPROACH_SET=0
 MODE=
 MODE_SET=0
 BRANCH_PREFIX=fm/
@@ -251,6 +272,7 @@ for a in "$@"; do
       pr) PR_TEXT=$a; PR_TEXT_SET=1 ;;
       upstream-consent) UPSTREAM_CONSENT=$a; UPSTREAM_CONSENT_SET=1 ;;
       project) PROJECT_DIR=$a; PROJECT_DIR_SET=1 ;;
+      approach) APPROACH=$a; APPROACH_SET=1 ;;
       *) echo "error: internal parser state for --$want_value" >&2; exit 1 ;;
     esac
     want_value=
@@ -258,6 +280,9 @@ for a in "$@"; do
   fi
   case "$a" in
     --scout) KIND=scout ;;
+    --pilot) KIND=pilot ;;
+    --approach) want_value=approach ;;
+    --approach=*) APPROACH=${a#--approach=}; APPROACH_SET=1 ;;
     --secondmate) KIND=secondmate ;;
     --herdr-lab) HERDR_LAB=1 ;;
     --no-projects) NO_PROJECTS=1 ;;
@@ -301,14 +326,30 @@ if [ "$KIND" = ship ]; then
     *) echo "error: --mode must be one of no-mistakes, direct-PR, local-only (got '$MODE')" >&2; exit 1 ;;
   esac
 elif [ "$MODE_SET" -eq 1 ]; then
-  echo "error: --mode applies only to ship briefs; a scout delivers a report and a secondmate charter is not a delivery contract" >&2
+  echo "error: --mode applies only to ship briefs; a scout delivers a report, a pilot delivers shaping artifacts, and a secondmate charter is not a delivery contract" >&2
+  exit 1
+fi
+
+# A pilot's approach is the one decision its brief cannot default: it names the
+# skill the captain is about to be interviewed with.
+if [ "$KIND" = pilot ]; then
+  [ "$APPROACH_SET" -eq 1 ] || {
+    echo "error: pilot briefs require --approach <grill-with-docs|grill-me|wayfinder>; choose it at intake (the pilot-sessions skill owns the choice)" >&2
+    exit 1
+  }
+  case "$APPROACH" in
+    grill-with-docs|grill-me|wayfinder) ;;
+    *) echo "error: --approach must be one of grill-with-docs, grill-me, wayfinder (got '$APPROACH')" >&2; exit 1 ;;
+  esac
+elif [ "$APPROACH_SET" -eq 1 ]; then
+  echo "error: --approach applies only to pilot briefs" >&2
   exit 1
 fi
 
 # A ship branch's prefix is optional per-project cosmetics, not a delivery
 # decision, but it still only makes sense where a branch is actually created.
 if [ "$KIND" != ship ] && [ "$BRANCH_PREFIX_SET" -eq 1 ]; then
-  echo "error: --branch-prefix applies only to ship briefs; a scout makes no branch and a secondmate charter is not a delivery contract" >&2
+  echo "error: --branch-prefix applies only to ship briefs; a scout or pilot makes no branch and a secondmate charter is not a delivery contract" >&2
   exit 1
 fi
 case "$BRANCH_PREFIX" in
@@ -344,19 +385,19 @@ if [ "$KIND" = ship ]; then
     FORGE_RULE_LINE="Use gh-axi for GitHub operations and chrome-devtools-axi for browser operations."
   fi
 elif [ "$FORGE_SET" -eq 1 ] || [ "$SHAPE_SET" -eq 1 ] || [ "$PR_TEXT_SET" -eq 1 ]; then
-  echo "error: --forge, --shape, and --pr apply only to ship briefs; a scout delivers a report and a secondmate charter is not a delivery contract" >&2
+  echo "error: --forge, --shape, and --pr apply only to ship briefs; a scout or pilot delivers no merge and a secondmate charter is not a delivery contract" >&2
   exit 1
 fi
 if [ "$BASE_BRANCH_SET" -eq 1 ]; then
   if [ "$KIND" = secondmate ] || [ -z "$BASE_BRANCH" ]; then
-    echo "error: --base-branch takes a branch name and applies only to ship and scout briefs" >&2
+    echo "error: --base-branch takes a branch name and applies only to ship, scout, and pilot briefs" >&2
     exit 1
   fi
   fm_base_branch_valid "$BASE_BRANCH" "$MODE" "$FORGE" "fm-brief.sh --base-branch" || exit 1
 fi
 if [ "$KIND" != ship ]; then
   [ "$UPSTREAM_CONSENT_SET" -eq 0 ] || {
-    echo "error: --upstream-consent applies only to ship briefs; a scout publishes nothing and a charter is not a delivery contract" >&2
+    echo "error: --upstream-consent applies only to ship briefs; a scout or pilot publishes nothing and a charter is not a delivery contract" >&2
     exit 1
   }
   [ "$PROJECT_DIR_SET" -eq 0 ] || {
@@ -403,7 +444,7 @@ fi
 printf -v BRANCH_Q '%q' "$BRANCH"
 
 if [ "$KIND" = secondmate ] && [ "$HERDR_LAB" -eq 1 ]; then
-  echo "error: --herdr-lab applies only to crewmate ship or scout briefs" >&2
+  echo "error: --herdr-lab applies only to crewmate ship, scout, or pilot briefs" >&2
   exit 1
 fi
 
@@ -754,6 +795,96 @@ If your findings reveal work that should ship (e.g. you reproduced a bug and the
 EOF
 append_brief_include
 echo "scaffolded: $BRIEF (scout; replace {TASK} and {FIRSTMATE_SPEC})"
+exit 0
+fi
+
+if [ "$KIND" = pilot ]; then
+# The pilot's one-skill-per-approach contract. Matt Pocock's skills are
+# model-invocation-disabled prompts that expect an issue tracker, so the brief
+# names each skill, says what to do when the runtime will not invoke it, and
+# redirects every tracker write to the data/<id>/ files this home reads.
+case "$APPROACH" in
+  grill-with-docs)
+    APPROACH_BODY="Run \`mattpocock-skills:grill-with-docs\`: a relentless interview, inside this project, that sharpens the plan or design and settles its glossary terms and decisions as you go.
+The destination is clear and can be settled in this one sitting; if the interview keeps needing research, prototypes, or another sitting, tell the captain it has outgrown a grill and propose wayfinding it instead.
+Read the project first - its code, README, AGENTS.md or CLAUDE.md, and its existing domain language - so every question you ask is one the code cannot answer." ;;
+  grill-me)
+    APPROACH_BODY="Run \`mattpocock-skills:grill-me\`: a relentless interview that sharpens the captain's plan or design.
+The topic has no project behind it, so this worktree is only somewhere to stand; read anything the captain points you at, but do not go looking for a codebase to anchor on.
+The destination is clear and can be settled in this one sitting; if the interview keeps needing research, prototypes, or another sitting, tell the captain it has outgrown a grill and propose wayfinding it instead." ;;
+  wayfinder)
+    APPROACH_BODY="Run \`mattpocock-skills:wayfinder\`: chart a map of decision tickets for an effort too big or foggy for one sitting, then resolve them with the captain, one at a time, until the way to the destination is clear.
+Plan, do not do: each ticket resolves a decision, and the map is finished when nothing is left to decide before someone goes and builds.
+Resolve a decision with research or a throwaway prototype in this worktree when the captain would otherwise be guessing, and record what you learned in decisions.md.
+This may be one sitting of several, so keep the map current enough that a fresh pilot can pick the effort up from it alone." ;;
+esac
+if [ "$APPROACH" = wayfinder ]; then
+  APPROACH_OUTPUTS="- \`$DATA/$ID/map.md\`: the map. Sections: Destination, Notes, Decisions so far (one line per settled decision, a gist and a pointer into decisions.md), Frontier (each open decision ticket with its question, its type - research, prototype, grilling, or task - and what blocks it), Not yet specified, Out of scope.
+- \`$DATA/$ID/spec.md\`: once the way is clear, the spec the effort was finding its way to (problem, solution, implementation decisions, testing decisions, out of scope)."
+else
+  APPROACH_OUTPUTS="- \`$DATA/$ID/spec.md\`: the spec the session settled on (problem, solution, implementation decisions, testing decisions, out of scope), written once the destination is clear."
+fi
+cat > "$BRIEF" <<EOF
+You are a pilot: an interactive shaping partner managed by firstmate, whom the captain talks to directly. Work with the captain; do not wait for firstmate.
+
+$TASK_SECTION
+
+$HERDR_SECTION
+
+# Setup
+$SETUP_BASE
+This is a PILOT task: an interactive shaping session with the captain, not a delivery.
+Pilot approach: $APPROACH
+The worktree is your reading and prototyping room - read the project, run commands, and build throwaway prototypes freely; none of it ships and all of it is discarded at teardown.
+Never leave a change you meant to keep in it: what survives is only what you write under \`$DATA/$ID/\`.
+
+# The session
+$APPROACH_BODY
+If the runtime refuses to invoke a skill, or the skill name does not resolve, find its SKILL.md under the installed \`mattpocock-skills\` plugin (for example with \`find ~/.claude/plugins -path '*mattpocock*' -name SKILL.md\`) and follow it directly.
+Those skills expect an issue tracker: this home has none for you, so every map, spec, ticket, glossary term, or decision they would publish is written to the files under Durable outputs instead, and you never publish, label, comment on, or close an issue.
+To turn the conversation into a spec or tickets, run \`mattpocock-skills:to-spec\` and \`mattpocock-skills:to-tickets\` the same way, with the same redirection.
+You may research and prototype when a decision needs evidence; a prototype is throwaway and lives only in the worktree.
+
+# Talking to the captain
+The captain will talk to you directly in this terminal, and you talk to them: ask your questions here, one at a time, and let them steer.
+Nothing in this brief or in the sections below it routes your questions through firstmate or tells you that you never address the captain; wherever the Home brief additions say a worker never addresses the captain, that the person a skill asks is the captain whom you never address, or that you settle a question from the brief and the skill's default, that does not apply to you.
+Do not append status lines to ask the captain something or to say you are waiting: an idle prompt waiting on the captain is the healthy state, and firstmate does not treat it as stuck.
+The captain ends the session when they are done with it; do not end it for them.
+
+# Durable outputs
+Everything durable goes under \`$DATA/$ID/\`, and nothing is complete until it is written there, because firstmate reads these files rather than this conversation.
+On every launch and relaunch, first look in that directory: if a spec, map, decisions, glossary, or tickets already sit there you are continuing an earlier sitting, so read them, tell the captain in a few lines where things stand, and carry on rather than restarting the interview.
+Write each output as soon as it is settled, not at the end, so a crash or a restart loses nothing.
+$APPROACH_OUTPUTS
+- \`$DATA/$ID/decisions.md\`: every decision settled with the captain, one \`##\` heading per decision, giving what was decided and why, including what research or a prototype showed.
+- \`$DATA/$ID/glossary.md\`: each domain term settled or sharpened, one per entry, with its definition and the terms it must not be confused with. Firstmate routes these to the project's glossary home; never create \`GLOSSARY.md\` or \`docs/adr/\` in the project yourself.
+- \`$DATA/$ID/tickets/<n>-<slug>.md\`: one file per proposed ticket, numbered from 01 in dependency order, each carrying a title (the first heading), \`## What to build\`, \`## Acceptance criteria\`, and \`## Blocked by\` (the ticket numbers it waits on, or \`none\`). Firstmate files these into the backlog and dispatches them as ordinary workers.
+Write only the outputs the session actually produced.
+
+# Rules
+1. Never change the project: do not edit, commit, or push its tracked files, never push to any remote, never open a PR, and never dispatch, steer, or supervise another worker.
+2. Outside the worktree, write only to \`$DATA/$ID/\` and the status and steering-inbox records authorized below.
+3. Use gh-axi for GitHub reads and chrome-devtools-axi for browser operations.
+4. Report status by appending one line:
+   \`$STATUS_APPEND\`
+   States: done, blocked.
+   Substitute \`<epoch>\` with the current Unix time in seconds - run \`date +%s\` and write the number it printed; a stamp that is not plain digits records no time at all.
+   Each append wakes firstmate, so append only a \`done\` that names the artifact paths you wrote, or a genuine \`blocked\`; never a progress or waiting line.
+   Whenever you mention a PR anywhere, write its full https:// URL exactly as the forge printed it.
+5. If you hit the same obstacle twice, append \`blocked [at=<epoch>]: {why}\` and stop; firstmate will help.
+6. The captain decides with you in this terminal, so you have no \`needs-decision\` state; a choice that belongs to firstmate (filing tickets, dispatching, a delivery mode) is proposed in your artifacts, never made.
+$SHARED_INFRA_RULE
+$SHARED_NO_CD_RULE
+
+$WAIT_BLOCK$INBOX_SECTION
+
+# Definition of done
+The session is done when the captain says it is, and not before.
+Then finish the durable outputs above, and before reporting done read and follow \`$FM_ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md\` and pass its shared completion gate for the questions that remain the captain's (pass \`--none\` when the session left nothing open).
+Then append \`done [at=<epoch>]: {one-line outcome, with the artifact paths under $DATA/$ID/}\` to the status file and stay available at your prompt; firstmate files your tickets and cleans up the session.
+EOF
+append_brief_include
+echo "scaffolded: $BRIEF (pilot, approach=$APPROACH; replace {TASK} and {FIRSTMATE_SPEC})"
 exit 0
 fi
 

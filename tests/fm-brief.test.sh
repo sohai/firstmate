@@ -1690,6 +1690,107 @@ test_crewmate_scaffolds_forbid_pool_administration() {
   pass "fm-brief.sh: every crewmate scaffold forbids administering the shared worktree pool"
 }
 
+# A pilot brief is the one worker contract that lets the captain talk to the
+# worker directly. It names the approach, keeps the project untouchable, points
+# every durable output at data/<id>/, resumes from existing artifacts, reports
+# only done or a genuine blocker, and carries the shared worker rules.
+test_pilot_scaffold_states_the_session_contract() {
+  local home brief approach
+  home="$TMP_ROOT/pilot-home"
+  mkdir -p "$home/data"
+  for approach in grill-with-docs grill-me wayfinder; do
+    FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$ROOT/bin/fm-brief.sh" "pilot-$approach" some-proj --pilot --approach "$approach" >/dev/null \
+      || fail "pilot scaffold failed for $approach"
+    brief="$home/data/pilot-$approach/brief.md"
+    assert_grep "Pilot approach: $approach" "$brief" "pilot brief did not record its approach ($approach)"
+    assert_grep "mattpocock-skills:$approach" "$brief" "pilot brief did not name the $approach skill"
+    assert_grep "The captain will talk to you directly in this terminal" "$brief" \
+      "pilot brief did not tell the pilot the captain talks to it"
+    assert_grep "Never change the project" "$brief" "pilot brief did not forbid changing the project"
+    assert_grep "never open a PR, and never dispatch" "$brief" "pilot brief did not forbid PRs and dispatch"
+    assert_grep "$home/data/pilot-$approach/spec.md" "$brief" "pilot brief did not place spec.md under data/<id>/"
+    assert_grep "$home/data/pilot-$approach/decisions.md" "$brief" "pilot brief did not place decisions.md under data/<id>/"
+    assert_grep "$home/data/pilot-$approach/glossary.md" "$brief" "pilot brief did not place glossary terms under data/<id>/"
+    assert_grep "$home/data/pilot-$approach/tickets/<n>-<slug>.md" "$brief" "pilot brief did not place tickets under data/<id>/tickets"
+    assert_grep '## What to build' "$brief" "pilot brief omitted the ticket shape's what-to-build"
+    assert_grep '## Acceptance criteria' "$brief" "pilot brief omitted the ticket shape's acceptance criteria"
+    assert_grep '## Blocked by' "$brief" "pilot brief omitted the ticket shape's blocking edges"
+    assert_grep "On every launch and relaunch, first look in that directory" "$brief" \
+      "pilot brief did not resume from existing artifacts"
+    assert_grep "States: done, blocked." "$brief" "pilot brief did not limit its status states"
+    assert_grep "never a progress or waiting line" "$brief" "pilot brief did not forbid waiting status lines"
+    assert_grep "an idle prompt waiting on the captain is the healthy state" "$brief" \
+      "pilot brief did not declare the idle prompt healthy"
+    assert_grep "Never administer infrastructure that every lane shares" "$brief" "pilot brief lost the shared infrastructure rule"
+    assert_grep "Never start a shell command with \`cd\`" "$brief" "pilot brief lost the leading-cd rule"
+    assert_grep "$ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md" "$brief" "pilot brief did not load the completion gate"
+    assert_grep '# Firstmate instruction inbox' "$brief" "pilot brief lost the steering inbox section"
+    assert_no_grep 'This is a SCOUT task' "$brief" "pilot brief carried the scout contract"
+    assert_no_grep 'Delivery contract: mode=' "$brief" "pilot brief carried a delivery contract"
+  done
+  assert_grep "map.md" "$home/data/pilot-wayfinder/brief.md" "wayfinder pilot brief did not name the map"
+  assert_no_grep "$home/data/pilot-grill-me/map.md" "$home/data/pilot-grill-me/brief.md" \
+    "a grill pilot brief asked for a wayfinder map"
+  assert_grep "only somewhere to stand" "$home/data/pilot-grill-me/brief.md" \
+    "grill-me pilot brief did not say it has no project to read"
+  assert_grep "outgrown a grill" "$home/data/pilot-grill-with-docs/brief.md" \
+    "grill pilot brief did not say when to escalate to wayfinding"
+  pass "fm-brief.sh: --pilot scaffolds the interactive session contract for every approach"
+}
+
+# The approach is the one decision a pilot brief cannot default, and the pilot
+# flags are refused wherever a ship, scout, or charter would receive them.
+test_pilot_flags_are_validated_and_refused_elsewhere() {
+  local home out rc
+  home="$TMP_ROOT/pilot-flags-home"
+  mkdir -p "$home/data"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" pilot-no-approach some-proj --pilot 2>&1); rc=$?
+  expect_code 1 "$rc" "a pilot without --approach"
+  assert_contains "$out" "pilot briefs require --approach" "the missing approach did not say how to fix it"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" pilot-bad-approach some-proj --pilot --approach brainstorm 2>&1); rc=$?
+  expect_code 1 "$rc" "a pilot with an unknown approach"
+  assert_contains "$out" "--approach must be one of grill-with-docs, grill-me, wayfinder" "the unknown approach did not list the closed set"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" pilot-ship-approach some-proj --mode local-only --approach grill-me 2>&1); rc=$?
+  expect_code 1 "$rc" "--approach on a ship brief"
+  assert_contains "$out" "--approach applies only to pilot briefs" "--approach on a ship brief was not refused"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" pilot-mode some-proj --pilot --approach grill-me --mode direct-PR 2>&1); rc=$?
+  expect_code 1 "$rc" "--mode on a pilot brief"
+  assert_contains "$out" "--mode applies only to ship briefs" "--mode on a pilot brief was not refused"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" pilot-prefix some-proj --pilot --approach grill-me --branch-prefix fix/ 2>&1); rc=$?
+  expect_code 1 "$rc" "--branch-prefix on a pilot brief"
+  assert_contains "$out" "--branch-prefix applies only to ship briefs" "--branch-prefix on a pilot brief was not refused"
+  assert_absent "$home/data/pilot-no-approach" "a refused pilot scaffold left a partial brief directory behind"
+  assert_absent "$home/data/pilot-bad-approach" "a refused pilot scaffold left a partial brief directory behind"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" pilot-base some-proj --pilot --approach grill-with-docs --base-branch release/1 >/dev/null \
+    || fail "a pilot brief refused --base-branch"
+  assert_grep "Base branch: release/1" "$home/data/pilot-base/brief.md" "a pilot brief did not record its base branch"
+  pass "fm-brief.sh: --pilot requires a closed-set --approach and refuses the ship-only flags"
+}
+
+# config/brief-include.md still lands last on a pilot brief so its engineering
+# guidance survives, but the pilot's own section explicitly supersedes the rule
+# that a worker never addresses the captain.
+test_pilot_brief_supersedes_the_includes_never_address_rule() {
+  local home config brief talk_line include_line
+  home="$TMP_ROOT/pilot-include-home"
+  config="$home/config"
+  mkdir -p "$config"
+  printf '%s\n' 'Wherever a skill says to ask the user, that person is the captain, whom you never address.' > "$config/brief-include.md"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" pilot-include some-proj --pilot --approach grill-with-docs >/dev/null \
+    || fail "pilot scaffold failed with an include"
+  brief="$home/data/pilot-include/brief.md"
+  assert_grep 'whom you never address' "$brief" "the pilot brief dropped the include's engineering guidance"
+  assert_grep 'that does not apply to you' "$brief" "the pilot brief did not supersede the never-address rule"
+  assert_grep 'that the person a skill asks is the captain whom you never address' "$brief" \
+    "the pilot brief did not name the skill-asks-the-captain translation it supersedes"
+  talk_line=$(grep -n '^# Talking to the captain$' "$brief" | head -n 1 | cut -d: -f1)
+  include_line=$(grep -n '^# Home brief additions$' "$brief" | head -n 1 | cut -d: -f1)
+  [ -n "$talk_line" ] && [ -n "$include_line" ] && [ "$talk_line" -lt "$include_line" ] \
+    || fail "the supersession must precede the include so the include's own deference to other sections applies (talk=$talk_line include=$include_line)"
+  assert_grep 'every other section of this brief takes precedence' "$brief" "the include lost its precedence line on a pilot brief"
+  pass "fm-brief.sh: a pilot brief keeps the home include and supersedes its never-address-the-captain rule"
+}
+
 test_script_parses
 test_no_heredoc_in_command_substitution
 test_help_includes_entire_header
@@ -1732,3 +1833,6 @@ test_branch_prefix_is_refused_where_it_does_not_apply
 test_branch_prefix_value_is_validated
 test_branch_prefix_command_is_shell_safe
 test_crewmate_scaffolds_forbid_pool_administration
+test_pilot_scaffold_states_the_session_contract
+test_pilot_flags_are_validated_and_refused_elsewhere
+test_pilot_brief_supersedes_the_includes_never_address_rule

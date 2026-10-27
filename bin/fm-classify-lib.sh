@@ -576,7 +576,7 @@ status_event_recorded() {  # <status-file> <new-status-line>
 # statement of the status-fold contract that fixes this - a needs-decision/blocked
 # line OPENS a keyed decision, and an explicit resolution or a verified
 # captain-held backlog transfer referencing that key CLOSES it.
-# Ship/scout terminal declarations supersede stale log decisions; a secondmate's
+# Ship/scout/pilot terminal declarations supersede stale log decisions; a secondmate's
 # terminal event may describe other work and cannot close an unrelated decision.
 # Who WRITES the closing line is owned elsewhere: the answering firstmate closes
 # at answer time through fm-send's --resolve-key (bin/fm-send.sh header), and a
@@ -829,7 +829,7 @@ _fm_status_kind() {
     done < "$meta"
     kind=${kind:-ship}
   fi
-  case "$kind" in ship|scout|secondmate) printf '%s' "$kind" ;; *) printf unknown ;; esac
+  case "$kind" in ship|scout|pilot|secondmate) printf '%s' "$kind" ;; *) printf unknown ;; esac
 }
 
 _fm_decision_fold_line() {  # <open-set> <status-line> <resolve-verb> <held-verb> <kind> [timed]
@@ -856,7 +856,7 @@ _fm_decision_fold_line() {  # <open-set> <status-line> <resolve-verb> <held-verb
   esac
   status_line_verb "$line" verb
   case "$unstamped" in
-    *:*) case "$verb:$kind" in done:ship|done:scout|failed:ship|failed:scout) return 0 ;; esac ;;
+    *:*) case "$verb:$kind" in done:ship|done:scout|done:pilot|failed:ship|failed:scout|failed:pilot) return 0 ;; esac ;;
   esac
   case "$verb" in
     needs-decision|blocked|"$resolve"|"$held") ;;
@@ -1072,7 +1072,7 @@ status_key_closing_verb() {  # <status-file> <key>
   while IFS= read -r line || [ -n "$line" ]; do
     status_line_verb "$line" event
     case "$event:$kind" in
-      done:ship|done:scout|failed:ship|failed:scout) ;;
+      done:ship|done:scout|done:pilot|failed:ship|failed:scout|failed:pilot) ;;
       *)
         case "$event" in
           needs-decision|blocked|"$resolve"|"$held") ;;
@@ -2852,6 +2852,19 @@ signal_crew_provably_working() {  # <file> ...
     esac
     case " $seen " in *" $task "*) continue ;; esac
     seen="$seen $task"
+    # A bare turn-end from a pilot is its agent asking the captain something and
+    # resting at the prompt, which is healthy by design; fm-crew-state.sh reports
+    # a live idle pilot as paused, and any other verdict (dead, unreadable)
+    # still surfaces. The pilot's own .status lines never reach this branch as
+    # absorbable because done and blocked are captain-relevant spans.
+    case "$base" in
+      *.turn-ended)
+        if [ "$(grep '^kind=' "$dir/$task.meta" 2>/dev/null | tail -1 | cut -d= -f2-)" = pilot ]; then
+          case "$(crew_absorb_class "$task")" in working|paused) continue ;; esac
+          return 1
+        fi
+        ;;
+    esac
     crew_is_provably_working "$task" || return 1
   done
   [ -n "$seen" ] || return 1

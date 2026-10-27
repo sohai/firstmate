@@ -357,10 +357,17 @@ Independently, the fleet lifecycle entrypoints use `bin/fm-gate-refuse-lib.sh` t
 A normal primary checkout or crewmate worktree remains unaffected.
 The refusal library's header owns the gate detection, lab-home exception, test-harness bypass, and relationship to no-mistakes' HEAD-continuity guard; the lab helper's header owns its usage.
 
-## Two task shapes
+## Three task shapes
 
 Ship tasks change projects and ship by project mode (`no-mistakes`, `direct-PR`, or `local-only`); scout tasks leave standalone investigation reports at `data/<id>/report.md` and never push.
 The intake and authority contract in `AGENTS.md` owns when separate scout research is warranted.
+
+Pilot tasks are interactive shaping sessions: the one worker kind the captain talks to directly, in its own terminal, so the interview does not run in the first mate's context.
+A pilot isolates and takes the backlog gate exactly as a scout does, with a scratch worktree for reading and throwaway prototypes, and launches on claude by default, outside dispatch profiles, because Matt Pocock's skills are a Claude plugin.
+It never changes the project, pushes, or dispatches; its durable outputs are a spec, a wayfinder map, decisions, glossary terms, and proposed tickets under `data/<id>/`, which firstmate files into the backlog and dispatches as ordinary workers.
+A pilot waiting at its prompt for the captain is classified as a healthy wait rather than stale, and a dead agent still surfaces.
+Teardown requires its artifacts and the captain-call completion gate.
+The [`pilot-sessions` skill](../.agents/skills/pilot-sessions/SKILL.md) owns when to launch one, which approach to choose, and how its output is filed; `bin/fm-brief.sh --pilot` and `bin/fm-spawn.sh --pilot` own the brief and the launch.
 
 ## Dispatch profiles
 

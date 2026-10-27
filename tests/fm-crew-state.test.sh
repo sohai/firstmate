@@ -30,6 +30,7 @@
 #   (g) no run + semantic idle falls to the status-log verb       -> status-log
 #   (h) dead pane: no run -> unknown/none; with a run -> run-step (not the shell)
 #   (i) kind=scout skips the run lookup                           -> pane/status-log
+#   (i2) kind=pilot idle at its prompt is a healthy wait          -> paused/pane
 #   (j) torn-down worktree / missing meta                         -> unknown/none
 #   (k) crew_is_provably_working end-to-end over the REAL helper (not a canned
 #       fake fm-crew-state.sh verdict): cross-branch attribution via the runs
@@ -3438,6 +3439,50 @@ test_scout_skips_run_lookup() {
   assert_not_contains "$out" "source: run-step" "scout ignores no-mistakes run-step"
   assert_contains "$out" "source: pane" "scout reads its semantic busy state"
   pass "scout skips the run lookup"
+}
+
+# (n) kind=pilot: an interactive shaping session whose resting state is an idle
+# prompt waiting on the captain. A live idle pilot is paused, never unknown or
+# stuck; a busy pilot is working; its own done line wins over the idle default; a
+# gone endpoint still reads unknown so a crashed or exited pilot is reported.
+test_pilot_idle_prompt_is_a_healthy_wait() {
+  reset_fakes
+  local d out; d=$(new_case pilot-idle)
+  make_repo_on_branch "$d/wt" fm/pilot-p
+  make_fakebin "$d" >/dev/null
+  fm_write_meta "$d/state/pilot-p.meta" "window=fm:fm-pilot-p" "worktree=$d/wt" "kind=pilot" \
+    "harness=claude"
+  FM_FAKE_AXI_STATUS=""
+  FM_FAKE_RUNS_LIST=""
+  arm_idle_record "$d/state" pilot-p
+  out=$(run_crew_state "$d" pilot-p)
+  assert_contains "$out" "state: paused" "an idle pilot at its prompt reads as a healthy wait"
+  assert_contains "$out" "source: pane" "an idle pilot reads from its semantic busy state"
+  assert_contains "$out" "waiting on the captain" "an idle pilot did not say it is waiting on the captain"
+  # An unrelated working line must not turn the idle pilot into a working crew.
+  printf 'working: orienting\n' > "$d/state/pilot-p.status"
+  out=$(run_crew_state "$d" pilot-p)
+  assert_contains "$out" "state: paused" "a stale working line must not override an idle pilot"
+  # Its own terminal line wins once the session is over.
+  printf 'done: artifacts under data/pilot-p/\n' > "$d/state/pilot-p.status"
+  out=$(run_crew_state "$d" pilot-p)
+  assert_contains "$out" "state: done" "a pilot's own done line wins over the idle default"
+  # A busy pilot is working, from the semantic source.
+  local gen; gen=$("$ROOT/bin/fm-busy-event.sh" arm "$d/state" pilot-p)
+  "$ROOT/bin/fm-busy-event.sh" apply "$d/state" pilot-p busy --gen "$gen" \
+    --source claude-hook --event user-prompt-submit
+  FM_FAKE_BUSY=1
+  rm -f "$d/state/pilot-p.status"
+  out=$(run_crew_state "$d" pilot-p)
+  assert_contains "$out" "state: working" "a busy pilot reads as working"
+  # A gone endpoint is still reported, never read as a healthy wait.
+  FM_FAKE_BUSY=0
+  FM_FAKE_TMUX_WINDOW_GONE=1
+  out=$(run_crew_state "$d" pilot-p)
+  assert_contains "$out" "state: unknown" "a gone pilot endpoint is not a healthy wait"
+  assert_contains "$out" "backend target gone" "a gone pilot endpoint did not report the dead endpoint"
+  assert_not_contains "$out" "state: paused" "a gone pilot endpoint read as a healthy wait"
+  pass "a live idle pilot is a healthy wait while a gone one is still reported"
 }
 
 # (j) torn-down worktree and missing meta are graceful (unknown/none, exit 0)
@@ -6852,6 +6897,7 @@ test_dead_window_still_reports_terminal_run_step
 test_dead_window_still_reports_active_run_step
 test_no_timeout_uses_perl_bound
 test_scout_skips_run_lookup
+test_pilot_idle_prompt_is_a_healthy_wait
 test_torn_down_worktree
 test_remote_alive_with_log_uses_status_log
 test_remote_alive_idle_is_healthy_not_gone

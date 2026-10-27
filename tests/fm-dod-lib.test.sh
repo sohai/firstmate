@@ -488,6 +488,38 @@ test_worker_role_names_skill_and_fallback_file() {
   pass "worker role names the skill and its fallback skill file"
 }
 
+# A pilot is the one worker the captain talks to, so its launch role replaces the
+# crewmate identity (which forbids addressing the captain) while keeping the same
+# task-owned steering inbox, isolation boundary, and skill fallback.
+test_pilot_role_replaces_the_crewmate_identity() {
+  local role_file path
+  role_file="$TMP_ROOT/pilot-role.txt"
+  path="$ROOT/.agents/skills/firstmate-coding-guidelines/SKILL.md"
+  fm_brief_worker_role "$TMP_ROOT/state" shaping-4751 "$ROOT" pilot >"$role_file"
+  assert_grep "You are a pilot: an interactive shaping partner launched by firstmate" "$role_file" \
+    "pilot role did not name the pilot identity"
+  assert_grep "including any rule that a worker never addresses the captain" "$role_file" \
+    "pilot role did not supersede the never-address-the-captain rule"
+  assert_grep "The captain talks to you in this terminal" "$role_file" \
+    "pilot role did not say the captain talks to it"
+  assert_grep "never change the project, never push, never open a PR, and never dispatch" "$role_file" \
+    "pilot role did not forbid changing the project and dispatching"
+  assert_no_grep "You are a crewmate" "$role_file" "pilot role carried the crewmate identity"
+  assert_no_grep "or address the captain" "$role_file" "pilot role still forbade addressing the captain"
+  assert_grep "Your steering inbox is \`$TMP_ROOT/state/shaping-4751.inbox\`" "$role_file" \
+    "pilot role did not name its task-owned steering inbox"
+  assert_grep "Never inspect or change any other home's endpoint namespace" "$role_file" \
+    "pilot role dropped the endpoint-namespace isolation"
+  assert_grep "If the \`firstmate-coding-guidelines\` skill name does not resolve in this session, read \`$path\` instead." "$role_file" \
+    "pilot role dropped the skill-file fallback"
+  # The default kind is unchanged: a crewmate still never addresses the captain.
+  fm_brief_worker_role "$TMP_ROOT/state" shaping-4751 "$ROOT" >"$role_file"
+  assert_grep "You are a crewmate: an autonomous worker agent managed by firstmate." "$role_file" \
+    "the default role lost the crewmate identity"
+  assert_grep "or address the captain" "$role_file" "the default role lost the never-address-the-captain rule"
+  pass "worker role: a pilot replaces the crewmate identity and keeps the inbox, isolation, and skill fallback"
+}
+
 # forge=external: a review tool uploads its own snapshot, so nothing is pushed.
 # The fixtures name an invented tool and an RFC 6761 reserved host only.
 EXT_CFG="$TMP_ROOT/external-config"
@@ -598,5 +630,6 @@ test_external_review_done_without_backup_is_accepted_on_the_url
 test_external_review_done_with_backup_needs_the_copy
 
 test_worker_role_names_skill_and_fallback_file
+test_pilot_role_replaces_the_crewmate_identity
 
 echo "all fm-dod-lib tests passed"

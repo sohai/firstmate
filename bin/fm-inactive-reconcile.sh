@@ -431,10 +431,10 @@ terminal_outcome_corroborated() { # <state> <last-status-line> <state-line>
 # optionally carrying an emission-time tag this scrape steps over without
 # reading), so a PR a worker merely mentioned in prose is never claimed as the
 # delivery.
-# A scout never delivers a PR, so it never carries one.
+# A scout or pilot never delivers a PR, so it never carries one.
 pr_for_task() { # <meta> [preferred-line]
   local meta=$1 preferred=${2:-} value
-  [ "$(meta_field "$meta" kind)" != scout ] || return 0
+  case "$(meta_field "$meta" kind)" in scout|pilot) return 0 ;; esac
   value=$(meta_field "$meta" pr)
   if [ -z "$value" ] && [ -n "$preferred" ]; then
     value=$(printf '%s\n' "$preferred" \

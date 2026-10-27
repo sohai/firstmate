@@ -543,6 +543,25 @@ window_kind() {
   echo unknown
 }
 
+# pilot_idle_is_healthy: 0 while a kind=pilot endpoint's agent is not positively
+# gone. A pilot is an interactive shaping session whose normal resting state is a
+# quiet prompt waiting on the captain, so a stable idle pane is healthy and no
+# stale or wedge alarm applies (the same contract an idle secondmate endpoint
+# has). Only positive evidence the agent is gone - the backend's recovery-grade
+# classifier answering dead or missing, or the semantic busy contract reading the
+# endpoint dead - hands the window back to the ordinary stale path, so a crashed
+# or exited pilot is still reported; an unanswering or unclassified backend is
+# never death.
+pilot_idle_is_healthy() {  # <window>
+  local w=$1 backend
+  backend=$(window_backend "$w")
+  [ "$(fm_backend_agent_alive "$backend" "$w" 2>/dev/null || printf unknown)" != dead ] || return 1
+  case "$(fm_busy_classify_live "$backend" "$w" "$(window_harness "$w")" "$(window_to_task "$w" "$STATE")" "$STATE" "$(window_label "$w")" 2>/dev/null || true)" in
+    dead\ *) return 1 ;;
+  esac
+  return 0
+}
+
 # window_backend: the backend recorded in the meta whose window= matches <w>,
 # defaulting to tmux (absent backend= means tmux; the P1 compatibility
 # contract) when no matching meta carries the field, or none matches at all.
@@ -3418,7 +3437,8 @@ event_wait_or_sleep() {
     # state (an idle or blocked secondmate agent pane is healthy by design), so
     # they are excluded from the fast escalation exactly as the stale loop skips
     # them.
-    [ "$(window_kind "$w")" = secondmate ] && continue
+    # A pilot's agent going quiet is its resting state, so it is excluded too.
+    case "$(window_kind "$w")" in secondmate|pilot) continue ;; esac
     # T3 Code's bounded wait runs only when no other push backend is recorded,
     # so adding a T3 task to a herdr home never takes herdr's fast path away.
     if [ "$b" = t3code ]; then
@@ -4287,6 +4307,13 @@ EOF
     # this guard: reaching it would require backlog reads for windows this gate
     # deliberately skips, putting that read on the ordinary poll hot path.
     if [ "$kind" = secondmate ] && ! status_is_paused_or_captain_held "$last"; then
+      continue
+    fi
+    # A pilot waiting at its prompt for the captain is healthy by design, so it
+    # never reaches the stale ladder while its agent is alive. Pause bookkeeping
+    # is dropped because no declared wait can be what explains its quiet.
+    if [ "$kind" = pilot ] && pilot_idle_is_healthy "$w"; then
+      clear_pause_tracking "$key"
       continue
     fi
     watcher_capture "$(window_backend "$w")" "$w" 40 "$(window_label "$w")" || continue

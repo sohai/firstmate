@@ -724,6 +724,91 @@ test_secondmate_status_routine_absorbed_routed_surfaced_classifier() {
   pass "a secondmate's unmarked routine progress absorbs when provably working; routed, terminal, note, marked, and unknown lines surface"
 }
 
+# A pilot's bare turn-end is its agent asking the captain something and resting at
+# the prompt. It must not wake firstmate every turn, but only while fm-crew-state
+# reads the pilot as a live wait or as working: a dead or unreadable pilot still
+# surfaces, and the rule is keyed on the recorded kind, never leaked to a crewmate.
+test_pilot_turn_end_absorbs_only_while_its_endpoint_is_alive() {
+  local dir fakebin state
+  dir=$(make_case pilot-turn-end-classify); fakebin="$dir/fakebin"; state="$dir/state"
+  export FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh"
+  printf 'kind=pilot\n' > "$state/p.meta"
+  export FM_FAKE_CREW_STATE_p='state: paused · source: pane · interactive pilot idle at its prompt, waiting on the captain (healthy)'
+  signal_crew_provably_working "$state/p.turn-ended" \
+    || fail "a live idle pilot's turn-end woke firstmate"
+  export FM_FAKE_CREW_STATE_p='state: working · source: pane · harness busy (busy claude-hook)'
+  signal_crew_provably_working "$state/p.turn-ended" \
+    || fail "a busy pilot's turn-end woke firstmate"
+  export FM_FAKE_CREW_STATE_p='state: unknown · source: none · backend target gone: test:fm-p'
+  ! signal_crew_provably_working "$state/p.turn-ended" \
+    || fail "a gone pilot's turn-end was absorbed as a healthy wait"
+  export FM_FAKE_CREW_STATE_p='state: unknown · source: pane · harness state unavailable (unknown missing)'
+  ! signal_crew_provably_working "$state/p.turn-ended" \
+    || fail "a pilot with unreadable state had its turn-end absorbed"
+  # The pilot's own terminal line is captain-relevant, so it never absorbs as a wait.
+  export FM_FAKE_CREW_STATE_p='state: paused · source: pane · interactive pilot idle at its prompt, waiting on the captain (healthy)'
+  printf 'done [at=1]: artifacts under data/p/\n' > "$state/p.status"
+  ! signal_crew_provably_working "$state/p.status" \
+    || fail "a pilot's own done line was absorbed as routine progress"
+  # An ordinary crewmate with the same paused verdict keeps the plain rule.
+  export FM_FAKE_CREW_STATE_crew='state: paused · source: pane · waiting'
+  printf 'kind=ship\n' > "$state/crew.meta"
+  ! signal_crew_provably_working "$state/crew.turn-ended" \
+    || fail "the pilot turn-end rule leaked onto an ordinary crewmate"
+  unset FM_FAKE_CREW_STATE_p FM_FAKE_CREW_STATE_crew
+  pass "a pilot's turn-end absorbs only while it is a live wait or working; gone, unreadable, and done still surface"
+}
+
+# A pilot waiting at its prompt for the captain never reaches the stale ladder
+# while its agent is alive, whatever the unclassified busy state says. The same
+# pane whose agent is gone is a crashed pilot and surfaces through the ordinary
+# stale path, so the exemption never hides a dead worker.
+pilot_stale_case() {  # <agent-command> -> prints nothing; leaves $PILOT_* set
+  local command=$1 dir state fakebin out capture_file window key
+  dir=$(make_case "pilot-stale-$command"); state="$dir/state"; fakebin="$dir/fakebin"
+  out="$dir/watch.out"; capture_file="$dir/pane.txt"; window="test:fm-pilotidle"
+  printf 'What should the first slice deliver?\n' > "$capture_file"
+  printf 'window=%s\nkind=pilot\nharness=claude\nbackend=tmux\n' "$window" > "$state/pilotidle.meta"
+  key=$(printf '%s' "$window" | tr ':/. ' '____')
+  printf '%s' "$(hash_text 'What should the first slice deliver?')" > "$state/.hash-$key"
+  printf '1\n' > "$state/.count-$key"
+  export FM_FAKE_CREW_STATE='state: unknown · source: pane · harness state unavailable (unknown missing)'
+  export FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE="$capture_file" FM_FAKE_TMUX_CURRENT_COMMAND="$command"
+  PILOT_DIR=$dir PILOT_STATE=$state PILOT_FAKEBIN=$fakebin PILOT_OUT=$out PILOT_WINDOW=$window
+}
+
+test_pilot_idle_pane_is_not_stale_but_a_gone_agent_is() {
+  local pid wakes
+  pilot_stale_case claude
+  watch_bg "$PILOT_STATE" "$PILOT_FAKEBIN" "$PILOT_OUT"
+  pid=$!
+  wait_poll_cycle "$PILOT_STATE" "$pid" || { reap "$pid"; fail "a pilot idle at its prompt woke the watcher: $(cat "$PILOT_OUT")"; }
+  reap "$pid"
+  ack_stopped_cycle "$PILOT_STATE" || true
+  [ ! -s "$PILOT_OUT" ] || fail "a pilot idle at its prompt printed a stale wake: $(cat "$PILOT_OUT")"
+  wakes=$(awk -F '\t' -v w="$PILOT_WINDOW" '$3 == "stale" && $4 == w { n++ } END { print n + 0 }' "$PILOT_STATE/.wake-queue" 2>/dev/null || echo 0)
+  [ "$wakes" -eq 0 ] || fail "a pilot idle at its prompt queued $wakes stale wakes"
+
+  # Control: the identical pane under an ordinary crewmate record surfaces.
+  printf 'window=%s\nkind=ship\nharness=claude\nbackend=tmux\n' "$PILOT_WINDOW" > "$PILOT_STATE/pilotidle.meta"
+  : > "$PILOT_OUT"
+  watch_bg "$PILOT_STATE" "$PILOT_FAKEBIN" "$PILOT_OUT"
+  pid=$!
+  wait_for_exit "$pid" 100 || fail "the control crewmate with the same idle pane never surfaced"
+  grep -Fx "stale: $PILOT_WINDOW" "$PILOT_OUT" >/dev/null \
+    || fail "the control crewmate surfaced with an unexpected reason: $(cat "$PILOT_OUT")"
+
+  # A crashed pilot: the same pane, but only a shell remains in the foreground.
+  pilot_stale_case zsh
+  watch_bg "$PILOT_STATE" "$PILOT_FAKEBIN" "$PILOT_OUT"
+  pid=$!
+  wait_for_exit "$pid" 100 || fail "a pilot whose agent exited was exempted from the stale path"
+  grep -Fx "stale: $PILOT_WINDOW" "$PILOT_OUT" >/dev/null \
+    || fail "a pilot whose agent exited surfaced with an unexpected reason: $(cat "$PILOT_OUT")"
+  unset FM_FAKE_CREW_STATE FM_FAKE_TMUX_WINDOW FM_FAKE_TMUX_CAPTURE FM_FAKE_TMUX_CURRENT_COMMAND
+  pass "a live idle pilot is exempt from stale alarms while a pilot whose agent exited still surfaces"
+}
+
 # --- benign wakes are absorbed ONLY when the crew is provably working ---------
 
 test_provably_working_signal_absorbed() {
@@ -5321,6 +5406,8 @@ fm_test_run \
   test_worktree_write_probe_is_wall_clock_bounded \
   test_signal_crew_provably_working_classifier \
   test_secondmate_status_routine_absorbed_routed_surfaced_classifier \
+  test_pilot_turn_end_absorbs_only_while_its_endpoint_is_alive \
+  test_pilot_idle_pane_is_not_stale_but_a_gone_agent_is \
   test_provably_working_signal_absorbed \
   test_turn_ended_provably_working_absorbed \
   test_turn_ended_not_working_surfaced \

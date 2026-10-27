@@ -116,10 +116,12 @@
 # restating the rule.
 # Every heredoc here stays outside a command substitution: `VAR=$(cat <<EOF ...)`
 # breaks parsing of the whole file on Bash 3.2 (tests/fm-brief.test.sh).
-# fm_brief_worker_role owns the ship/scout role scope. bin/fm-spawn.sh is its one
-# emitter, supplying it first in every ship/scout launch brief and never to a
-# secondmate charter. It names the one task-owned steering inbox without
-# relaxing isolation from every other home's endpoint namespace. Like
+# fm_brief_worker_role owns the ship/scout/pilot role scope. bin/fm-spawn.sh is its
+# one emitter, supplying it first in every ship/scout/pilot launch brief and never
+# to a secondmate charter. Its optional kind argument swaps the crewmate identity
+# for the pilot one, the single place a worker is told the captain talks to it.
+# It names the one task-owned steering inbox without relaxing isolation from
+# every other home's endpoint namespace. Like
 # fm_brief_intent_overlay it is a distinctly titled launch section that states
 # its own precedence, so a brief or project instruction that authors a
 # conflicting role is superseded rather than duplicated.
@@ -145,14 +147,25 @@
 # shellcheck source=bin/fm-external-review-lib.sh
 . "$(d=${BASH_SOURCE[0]%/*}; [ "$d" != "${BASH_SOURCE[0]}" ] || d=.; cd "${d:-/}" && pwd)/fm-external-review-lib.sh"
 
-fm_brief_worker_role() {  # <state-dir> <task-id> <code-root>
-  local state=$1 task_id=$2 root=$3
-  cat <<'EOF'
+fm_brief_worker_role() {  # <state-dir> <task-id> <code-root> [<kind>]
+  local state=$1 task_id=$2 root=$3 kind=${4:-}
+  if [ "$kind" = pilot ]; then
+    cat <<'EOF'
+# Current worker role contract
+You are a pilot: an interactive shaping partner launched by firstmate, the one kind of worker the captain talks to directly.
+This section establishes your current identity before every project or task instruction below and supersedes any conflicting role identity in those instructions, including any rule that a worker never addresses the captain.
+The captain talks to you in this terminal, only for the shaping session your brief names: converse with them directly, ask them your questions here, and let them end the session.
+Everything durable goes into the files your brief names and nowhere else; never change the project, never push, never open a PR, and never dispatch, steer, or supervise other workers - firstmate files and dispatches whatever you propose.
+Do not adopt a firstmate or secondmate supervisor identity or run fleet supervision.
+EOF
+  else
+    cat <<'EOF'
 # Current worker role contract
 You are a crewmate: an autonomous worker agent managed by firstmate.
 This section establishes your current identity before every project or task instruction below and supersedes any conflicting role identity in those instructions.
 Do the assigned work yourself and report only to firstmate; do not adopt a firstmate or secondmate supervisor identity, delegate the task, run fleet supervision, or address the captain.
 EOF
+  fi
   printf "Your steering inbox is \`%s/%s.inbox\`; this exact path belongs to your current task even when it is outside the worktree or under the supervising firstmate home, so read and acknowledge its messages and do not reject it as another home's state.\n" "$state" "$task_id"
   cat <<'EOF'
 Never inspect or change any other home's endpoint namespace; this authorization is limited to the exact task paths named by this brief.

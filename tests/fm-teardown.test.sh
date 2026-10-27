@@ -1761,6 +1761,63 @@ test_scout_nested_clone_returns_with_no_untracked_entries() {
   pass "scout copy with a nested clone and a scratch file returns with no untracked entries"
 }
 
+# A pilot is the interactive shaping session: its worktree is scratch like a
+# scout's, so uncommitted work and a nested clone never block the return, but its
+# data/<id>/ artifacts are the work product and the captain-call completion gate
+# must pass first. A refusal destroys nothing, the backlog item closes
+# with no artifact link, and the data/<id>/ artifacts stay.
+test_pilot_teardown_requires_artifacts_and_the_completion_gate() {
+  local case_dir wt rc out
+  case_dir=$(make_case pilot-teardown)
+  wt="$case_dir/wt"
+  write_meta "$case_dir" no-mistakes pilot
+  seed_backlog_in_flight "$case_dir" pilot
+  seed_nested_clone_and_scratch "$case_dir" "$wt"
+  add_treehouse_clean_fd "$case_dir"
+  printf 'uncommitted prototype\n' > "$wt/prototype.txt"
+
+  # No artifact at all: refused, and nothing was removed.
+  set +e
+  out=$(run_teardown "$case_dir" 2>&1)
+  rc=$?
+  set -e
+  expect_code 1 "$rc" "pilot-teardown: a pilot with no artifacts must be refused"
+  assert_contains "$out" "pilot task task-x1 has no map.md, spec.md, or decisions.md" \
+    "pilot-teardown: the missing-artifact refusal did not name what is missing"
+  assert_present "$case_dir/state/task-x1.meta" "pilot-teardown: a refused teardown removed the task record"
+  assert_present "$wt/prototype.txt" "pilot-teardown: a refused teardown discarded the pilot's scratch"
+
+  # An artifact without the passed completion gate: refused.
+  mkdir -p "$case_dir/data/task-x1"
+  printf '%s\n' '# Spec' > "$case_dir/data/task-x1/spec.md"
+  set +e
+  out=$(run_teardown "$case_dir" 2>&1)
+  rc=$?
+  set -e
+  expect_code 1 "$rc" "pilot-teardown: a pilot that has not passed the completion gate must be refused"
+  assert_contains "$out" "pilot task task-x1 has not passed the captain-call completion gate" \
+    "pilot-teardown: the gate refusal did not say why"
+  assert_present "$case_dir/state/task-x1.meta" "pilot-teardown: a gate refusal removed the task record"
+
+  # Artifact plus the gate: the scratch copy is returned clean and the row closes.
+  printf '%s\n' 'decisions_reviewed=1' >> "$case_dir/state/task-x1.meta"
+  printf '%s\n' '# Map' > "$case_dir/data/task-x1/map.md"
+  set +e
+  run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "pilot-teardown: a pilot with its artifacts and the gate should be cleaned up"$'\n'"$(cat "$case_dir/stderr")"
+  [ -z "$(git -C "$wt" status --porcelain --untracked-files=all)" ] \
+    || fail "pilot-teardown: untracked entries remain: $(git -C "$wt" status --porcelain --untracked-files=all)"
+  assert_absent "$wt/prototype.txt" "pilot-teardown: the pilot's scratch survived the return"
+  assert_absent "$case_dir/state/task-x1.meta" "pilot-teardown: the task record survived cleanup"
+  assert_present "$case_dir/data/task-x1/map.md" "pilot-teardown: cleanup removed the pilot's artifacts"
+  [ "$(backlog_row_state "$case_dir")" = "done" ] \
+    || fail "pilot-teardown: the backlog item was not closed: $(backlog_row_state "$case_dir")"
+  assert_present "$case_dir/data/task-x1/spec.md" "pilot-teardown: cleanup removed the pilot's spec"
+  pass "a pilot is cleaned up like a scout, only once its artifacts exist and the completion gate passed"
+}
+
 test_ship_nested_clone_is_refused_and_bytes_stay() {
   local case_dir wt rc head before after
   case_dir=$(make_case ship-nested-refuse)
@@ -6317,3 +6374,4 @@ test_process_spawned_during_grace_is_reaped_on_later_pass
 test_persistent_scan_refuses_after_bounded_retries
 test_process_exit_during_identity_lookup_does_not_refuse
 test_run_abort_precedes_process_reap_precedes_worktree_removal
+test_pilot_teardown_requires_artifacts_and_the_completion_gate
