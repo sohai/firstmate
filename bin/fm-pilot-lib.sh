@@ -24,13 +24,8 @@ fm_pilot_send() { # <id> <slash-command>
 
 fm_pilot_invoke() { # <approach> <backend> <target> <harness> <id> <state> <label>
   local approach=$1 backend=$2 target=$3 harness=$4 id=$5 state=$6 label=$7
-  local timeout deadline verdict event send_rc
+  local verdict event send_rc
   fm_pilot_validate "$approach" "$harness" 0 "$backend" || return 1
-  timeout=${FM_PILOT_READY_TIMEOUT:-180}
-  case "$timeout" in
-    ''|*[!0-9]*) echo "error: FM_PILOT_READY_TIMEOUT must be a nonnegative integer" >&2; return 1 ;;
-  esac
-  deadline=$(( $(date +%s) + timeout ))
   while :; do
     verdict=$(fm_busy_classify_live "$backend" "$target" "$harness" "$id" "$state" "$label")
     case "$verdict" in
@@ -44,10 +39,6 @@ fm_pilot_invoke() { # <approach> <backend> <target> <harness> <id> <state> <labe
         esac ;;
       dead*) echo "error: pilot $id exited before its approach skill could be invoked; task record retained" >&2; return 1 ;;
     esac
-    if [ "$(date +%s)" -ge "$deadline" ]; then
-      echo "error: pilot $id did not finish its initial brief turn ($verdict); task record retained, inspect $target before invoking the skill" >&2
-      return 1
-    fi
     sleep 1
   done
   send_rc=0

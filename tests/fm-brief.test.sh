@@ -1730,6 +1730,12 @@ test_pilot_scaffold_states_the_session_contract() {
     assert_grep "an idle prompt waiting on the captain is the healthy state" "$brief" \
       "pilot brief did not declare the idle prompt healthy"
     assert_grep "Never administer infrastructure that every lane shares" "$brief" "pilot brief lost the shared infrastructure rule"
+    assert_grep 'Claude Code: AskUserQuestion' "$brief" "pilot brief did not name the interactive choice tool"
+    assert_grep 'recommended option first' "$brief" "pilot brief did not order its recommendation first"
+    assert_grep 'previews for layout or wording comparisons' "$brief" "pilot brief did not request previews"
+    assert_grep 'one question at a time' "$brief" "pilot brief did not limit questions"
+    assert_grep 'genuinely open questions and screenshots' "$brief" "pilot brief did not preserve plain text for open questions and screenshots"
+    assert_grep 'when the harness has no interactive question tool' "$brief" "pilot brief did not account for other harnesses"
     assert_grep "Never start a shell command with \`cd\`" "$brief" "pilot brief lost the leading-cd rule"
     assert_grep "$ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md" "$brief" "pilot brief did not load the completion gate"
     assert_grep '# Firstmate instruction inbox' "$brief" "pilot brief lost the steering inbox section"

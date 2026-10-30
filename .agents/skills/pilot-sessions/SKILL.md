@@ -48,6 +48,7 @@ If the `mattpocock-skills` plugin is not installed, that is a blocker to report 
 
 ## While it runs
 
+The pilot brief owns how it presents questions, including the interactive choice tool and its plain-text fallback.
 A pilot waiting at its prompt for the captain is healthy, and the watcher and current-state reads treat it that way: do not steer it, read its chat, or act on its silence.
 It appends a status line only for `done` (naming its artifact paths) or a genuine `blocked`; answer a blocker like any worker's.
 A pilot whose agent has exited or crashed is still reported; recover it through `stuck-crewmate-recovery` and relaunch with `bin/fm-control.sh <id> relaunch --note "..."`, which resumes from its `data/<id>/` artifacts because the pilot's brief starts every launch by reading them.

@@ -850,7 +850,9 @@ Never publish, label, comment on, or close an issue.
 You may research and prototype when a decision needs evidence; a prototype is throwaway and lives only in the worktree.
 
 # Talking to the captain
-The captain will talk to you directly in this terminal, and you talk to them: ask your questions here, one at a time, and let them steer.
+The captain will talk to you directly in this terminal, and you talk to them: ask one question at a time and let them steer.
+For choice questions, use the interactive question tool when available (Claude Code: AskUserQuestion), put the recommended option first, and use previews for layout or wording comparisons.
+Use plain text for genuinely open questions and screenshots, and for choices when the harness has no interactive question tool.
 Nothing in this brief or in the sections below it routes your questions through firstmate or tells you that you never address the captain; wherever the Home brief additions say a worker never addresses the captain, that the person a skill asks is the captain whom you never address, or that you settle a question from the brief and the skill's default, that does not apply to you.
 Do not append status lines to ask the captain something or to say you are waiting: an idle prompt waiting on the captain is the healthy state, and firstmate does not treat it as stuck.
 The captain ends the session when they are done with it; do not end it for them.

@@ -335,7 +335,7 @@
 #   data/<id>/, scaffolded by bin/fm-brief.sh --pilot and governed by the pilot-sessions
 #   skill). After the initial brief turn ends, spawn submits the approach through
 #   fm-send and requires its confirmation; failures retain the task record for
-#   inspection. FM_PILOT_READY_TIMEOUT bounds the wait in seconds (default 180).
+#   inspection. The wait has no time limit; interruption is reported for inspection.
 #   A pilot isolates, takes the backlog gate, and refuses the ship-only flags
 #   exactly as a scout does, and with no harness argument it launches on claude - the
 #   harness Matt Pocock's skills run on - rather than the crew harness or a dispatch
@@ -8158,7 +8158,9 @@ if [ "$T3CODE_LAUNCH_UNCONFIRMED" = 1 ]; then
 fi
 
 if [ "$KIND" = pilot ]; then
+  trap 'echo "error: pilot $ID approach invocation interrupted; task record retained, inspect $T before any retry" >&2; exit 1' HUP INT TERM
   fm_pilot_invoke "$PILOT_APPROACH" "$BACKEND" "$T" "$HARNESS" "$ID" "$STATE" "$W" || exit $?
+  trap - HUP INT TERM
 fi
 
 SPAWN_DELIVERY=
