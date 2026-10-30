@@ -1704,6 +1704,9 @@ test_pilot_scaffold_states_the_session_contract() {
     brief="$home/data/pilot-$approach/brief.md"
     assert_grep "Pilot approach: $approach" "$brief" "pilot brief did not record its approach ($approach)"
     assert_grep "mattpocock-skills:$approach" "$brief" "pilot brief did not name the $approach skill"
+    assert_grep "Firstmate starts the approach skill with a typed slash command" "$brief" "pilot brief did not explain skill launch"
+    assert_grep "If the approach skill is not loaded, say so" "$brief" "pilot brief did not report missing skill"
+    assert_no_grep "find its SKILL.md" "$brief" "pilot brief reconstructs the workflow from disk"
     assert_grep "The captain will talk to you directly in this terminal" "$brief" \
       "pilot brief did not tell the pilot the captain talks to it"
     assert_grep "Never change the project" "$brief" "pilot brief did not forbid changing the project"

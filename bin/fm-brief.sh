@@ -801,19 +801,19 @@ fi
 if [ "$KIND" = pilot ]; then
 # The pilot's one-skill-per-approach contract. Matt Pocock's skills are
 # model-invocation-disabled prompts that expect an issue tracker, so the brief
-# names each skill, says what to do when the runtime will not invoke it, and
+# names each skill, waits for its typed invocation, and
 # redirects every tracker write to the data/<id>/ files this home reads.
 case "$APPROACH" in
   grill-with-docs)
-    APPROACH_BODY="Run \`mattpocock-skills:grill-with-docs\`: a relentless interview, inside this project, that sharpens the plan or design and settles its glossary terms and decisions as you go.
+    APPROACH_BODY="Approach \`mattpocock-skills:grill-with-docs\`: a relentless interview, inside this project, that sharpens the plan or design and settles its glossary terms and decisions as you go.
 The destination is clear and can be settled in this one sitting; if the interview keeps needing research, prototypes, or another sitting, tell the captain it has outgrown a grill and propose wayfinding it instead.
 Read the project first - its code, README, AGENTS.md or CLAUDE.md, and its existing domain language - so every question you ask is one the code cannot answer." ;;
   grill-me)
-    APPROACH_BODY="Run \`mattpocock-skills:grill-me\`: a relentless interview that sharpens the captain's plan or design.
+    APPROACH_BODY="Approach \`mattpocock-skills:grill-me\`: a relentless interview that sharpens the captain's plan or design.
 The topic has no project behind it, so this worktree is only somewhere to stand; read anything the captain points you at, but do not go looking for a codebase to anchor on.
 The destination is clear and can be settled in this one sitting; if the interview keeps needing research, prototypes, or another sitting, tell the captain it has outgrown a grill and propose wayfinding it instead." ;;
   wayfinder)
-    APPROACH_BODY="Run \`mattpocock-skills:wayfinder\`: chart a map of decision tickets for an effort too big or foggy for one sitting, then resolve them with the captain, one at a time, until the way to the destination is clear.
+    APPROACH_BODY="Approach \`mattpocock-skills:wayfinder\`: chart a map of decision tickets for an effort too big or foggy for one sitting, then resolve them with the captain, one at a time, until the way to the destination is clear.
 Plan, do not do: each ticket resolves a decision, and the map is finished when nothing is left to decide before someone goes and builds.
 Resolve a decision with research or a throwaway prototype in this worktree when the captain would otherwise be guessing, and record what you learned in decisions.md.
 This may be one sitting of several, so keep the map current enough that a fresh pilot can pick the effort up from it alone." ;;
@@ -840,9 +840,10 @@ Never leave a change you meant to keep in it: what survives is only what you wri
 
 # The session
 $APPROACH_BODY
-If the runtime refuses to invoke a skill, or the skill name does not resolve, find its SKILL.md under the installed \`mattpocock-skills\` plugin (for example with \`find ~/.claude/plugins -path '*mattpocock*' -name SKILL.md\`) and follow it directly.
+Firstmate starts the approach skill with a typed slash command after this initial brief turn; wait for that command before beginning the interview.
+If the approach skill is not loaded, say so to the captain and report blocked to firstmate rather than reconstructing the workflow from files.
 Those skills expect an issue tracker: this home has none for you, so every map, spec, ticket, glossary term, or decision they would publish is written to the files under Durable outputs instead, and you never publish, label, comment on, or close an issue.
-To turn the conversation into a spec or tickets, run \`mattpocock-skills:to-spec\` and \`mattpocock-skills:to-tickets\` the same way, with the same redirection.
+When a spec or tickets are needed, ask the captain to invoke \`/mattpocock-skills:to-spec\` or \`/mattpocock-skills:to-tickets\`, with the same redirection.
 You may research and prototype when a decision needs evidence; a prototype is throwaway and lives only in the worktree.
 
 # Talking to the captain

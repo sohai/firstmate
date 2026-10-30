@@ -42,6 +42,7 @@ If the `mattpocock-skills` plugin is not installed, that is a blocker to report 
    For a later sitting, say in the intent which saved map it continues.
 3. Load `harness-adapters`, then spawn with `bin/fm-spawn.sh <id> <project-dir> --pilot --effort max`.
    A pilot launches on claude with no harness argument and takes no delivery flags or dispatch profile; the captain's approved shape for pilots is the strongest reasoning level, which is the explicit preference `AGENTS.md` section 4 asks for before using `max`.
+   Spawn waits for the initial brief turn and submits the approach skill as a typed slash command; if it reports an unconfirmed launch, inspect the terminal before retrying.
 4. Tell the captain which terminal tab the pilot is in and that they can switch to it and start talking.
    A pilot, like any worker, takes a worktree place against `config/project-capacity`.
 

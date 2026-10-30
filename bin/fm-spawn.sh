@@ -333,7 +333,10 @@
 #   see AGENTS.md task lifecycle); --pilot records kind=pilot (the interactive shaping
 #   session the captain talks to directly; scratch worktree, durable outputs under
 #   data/<id>/, scaffolded by bin/fm-brief.sh --pilot and governed by the pilot-sessions
-#   skill). A pilot isolates, takes the backlog gate, and refuses the ship-only flags
+#   skill). After the initial brief turn ends, spawn submits the approach through
+#   fm-send and requires its confirmation; failures retain the task record for
+#   inspection. FM_PILOT_READY_TIMEOUT bounds the wait in seconds (default 180).
+#   A pilot isolates, takes the backlog gate, and refuses the ship-only flags
 #   exactly as a scout does, and with no harness argument it launches on claude - the
 #   harness Matt Pocock's skills run on - rather than the crew harness or a dispatch
 #   profile; an explicit --harness is still honored, and the strongest reasoning
@@ -958,6 +961,8 @@ fm_backlog_directory_present "$STATE" "state directory" || {
 . "$SCRIPT_DIR/fm-control-lib.sh"
 # shellcheck source=bin/fm-gate-refuse-lib.sh
 . "$SCRIPT_DIR/fm-gate-refuse-lib.sh"
+# shellcheck source=bin/fm-pilot-lib.sh
+. "$SCRIPT_DIR/fm-pilot-lib.sh"
 # shellcheck source=bin/fm-busy-lib.sh
 . "$SCRIPT_DIR/fm-busy-lib.sh"
 # shellcheck source=bin/fm-polytoken-lib.sh
@@ -4256,6 +4261,10 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ] || [ "$KIND" = pilot ]; then
       echo "error: $BRIEF names the Herdr lifecycle command \`$HERDR_LIFECYCLE_COMMAND\` but lacks the Herdr isolation contract; regenerate it with bin/fm-brief.sh --herdr-lab" >&2
       exit 1
     fi
+  fi
+  if [ "$KIND" = pilot ]; then
+    PILOT_APPROACH=$(sed -n 's/^Pilot approach: //p' "$BRIEF")
+    fm_pilot_validate "$PILOT_APPROACH" "$HARNESS" "$RAW_LAUNCH" "$BACKEND" || exit 1
   fi
   if fm_brief_task_placeholders_present "$BRIEF"; then
     echo "error: $BRIEF still contains {TASK} or {FIRSTMATE_SPEC}; fill ## Captain's intent and ## Firstmate spec before spawn" >&2
@@ -8146,6 +8155,10 @@ SPAWN_META_LOCK_HELD=0
 if [ "$T3CODE_LAUNCH_UNCONFIRMED" = 1 ]; then
   echo "error: the launch brief for $ID may already have been delivered to T3 thread $T: its outcome is unproven (a lost reply or a T3 error that can follow a commit). The task record is kept; inspect the thread in T3 Code, and if the brief is absent resend only the identical brief text, which reuses its request id within the hour" >&2
   exit 1
+fi
+
+if [ "$KIND" = pilot ]; then
+  fm_pilot_invoke "$PILOT_APPROACH" "$BACKEND" "$T" "$HARNESS" "$ID" "$STATE" "$W" || exit $?
 fi
 
 SPAWN_DELIVERY=
