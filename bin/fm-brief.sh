@@ -842,8 +842,11 @@ Never leave a change you meant to keep in it: what survives is only what you wri
 $APPROACH_BODY
 Firstmate starts the approach skill with a typed slash command after this initial brief turn; wait for that command before beginning the interview.
 If the approach skill is not loaded, say so to the captain and report blocked to firstmate rather than reconstructing the workflow from files.
-Those skills expect an issue tracker: this home has none for you, so every map, spec, ticket, glossary term, or decision they would publish is written to the files under Durable outputs instead, and you never publish, label, comment on, or close an issue.
-When a spec or tickets are needed, ask the captain to invoke \`/mattpocock-skills:to-spec\` or \`/mattpocock-skills:to-tickets\`, with the same redirection.
+Firstmate's backlog is the tracker for this pilot: direct the skills to write their records under \`$DATA/$ID/\`, never GitHub issues or a repository file.
+When shaping is settled, ask the captain to type \`/mattpocock-skills:to-spec\` in this terminal; write its spec to \`$DATA/$ID/spec.md\`.
+After the spec is complete, then ask the captain to type \`/mattpocock-skills:to-tickets\`; write each ticket to \`$DATA/$ID/tickets/<n>-<slug>.md\` in dependency order, with what to build, acceptance criteria, and blocked-by as described under Durable outputs.
+A wayfinder sitting that ends without a settled spec keeps the map and does not need to run \`/mattpocock-skills:to-spec\`.
+Never publish, label, comment on, or close an issue.
 You may research and prototype when a decision needs evidence; a prototype is throwaway and lives only in the worktree.
 
 # Talking to the captain

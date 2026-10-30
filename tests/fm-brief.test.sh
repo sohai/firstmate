@@ -1707,6 +1707,11 @@ test_pilot_scaffold_states_the_session_contract() {
     assert_grep "Firstmate starts the approach skill with a typed slash command" "$brief" "pilot brief did not explain skill launch"
     assert_grep "If the approach skill is not loaded, say so" "$brief" "pilot brief did not report missing skill"
     assert_no_grep "find its SKILL.md" "$brief" "pilot brief reconstructs the workflow from disk"
+    assert_grep "ask the captain to type \`/mattpocock-skills:to-spec\`" "$brief" "pilot did not ask for the spec command"
+    assert_grep "then ask the captain to type \`/mattpocock-skills:to-tickets\`" "$brief" "pilot did not request the tickets command after the spec"
+    assert_grep "Firstmate's backlog is the tracker" "$brief" "pilot brief did not identify Firstmate's tracker"
+    assert_grep 'never GitHub issues or a repository file' "$brief" "pilot brief did not restrict the tracker destination"
+    assert_grep 'A wayfinder sitting that ends without a settled spec keeps the map' "$brief" "pilot brief omitted the unfinished wayfinder case"
     assert_grep "The captain will talk to you directly in this terminal" "$brief" \
       "pilot brief did not tell the pilot the captain talks to it"
     assert_grep "Never change the project" "$brief" "pilot brief did not forbid changing the project"

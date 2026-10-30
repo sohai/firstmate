@@ -52,6 +52,7 @@ A pilot waiting at its prompt for the captain is healthy, and the watcher and cu
 It appends a status line only for `done` (naming its artifact paths) or a genuine `blocked`; answer a blocker like any worker's.
 A pilot whose agent has exited or crashed is still reported; recover it through `stuck-crewmate-recovery` and relaunch with `bin/fm-control.sh <id> relaunch --note "..."`, which resumes from its `data/<id>/` artifacts because the pilot's brief starts every launch by reading them.
 When the captain changes or adds an ask mid-session, append their words to the brief's `## Captain's intent` as `AGENTS.md` section 7 says; they are already telling the pilot directly.
+When shaping is settled, the pilot asks the captain to type `/mattpocock-skills:to-spec`, then `/mattpocock-skills:to-tickets` in its terminal, using the brief's Firstmate record destinations; an unfinished wayfinder sitting keeps its map without requiring a spec.
 
 ## When it reports done
 
