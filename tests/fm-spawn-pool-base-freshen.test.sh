@@ -75,11 +75,26 @@ test_pilot_spawn_records_kind_and_defaults_to_claude() {
   id='pool-pilot-meta-r14'
   rec=$(make_case pilot-meta "$id")
   read_case_record "$rec"
+  printf '\nPilot approach: grill-me\n' >> "$HOME_DIR/data/$id/brief.md"
+  # The pilot launch waits, unbounded, for the initial brief turn to end; the
+  # fake terminal has no agent, so stand in for its Stop hook once spawn arms it.
+  (
+    for _ in $(seq 1 300); do
+      if [ -f "$HOME_DIR/state/$id.busy-gen" ]; then
+        "$ROOT/bin/fm-busy-event.sh" apply "$HOME_DIR/state" "$id" idle --current-gen \
+          --source claude-hook --event stop --turn-ended >/dev/null 2>&1 && exit 0
+      fi
+      sleep 0.1
+    done
+  ) &
   out=$(run_spawn "$id" --pilot)
   status=$?
-  expect_code 0 "$status" "a pilot spawn should launch from the pooled copy"$'\n'"$out"
-  assert_contains "$out" "spawned $id harness=claude kind=pilot" \
-    "a pilot spawn did not default to claude despite the codex crew harness"
+  # The fake terminal cannot confirm the approach skill invocation, so spawn
+  # stops there with the task record retained; that delivery is covered by
+  # fm-pilot-slash-invoke.test.sh. What this case proves is the launch itself.
+  expect_code 1 "$status" "a pilot spawn should stop only at the unconfirmable approach invocation"$'\n'"$out"
+  assert_contains "$out" "approach invocation was not confirmed" \
+    "a pilot spawn failed before reaching its approach invocation"
   meta="$HOME_DIR/state/$id.meta"
   assert_grep "kind=pilot" "$meta" "the pilot spawn did not record kind=pilot"
   assert_grep "harness=claude" "$meta" "the pilot spawn did not record its claude harness"
