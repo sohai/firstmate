@@ -1064,11 +1064,11 @@ fm_backend_rex_retire_session() {  # <session-id>
 
 # fm_backend_rex_endpoint_absence_recheck: the control plane's absence proof
 # (bin/fm-control-lib.sh's fm_control_endpoint_absence_verdict owns the
-# argument). Rex ids are never reused and a session never survives its
-# server, so a structured not-found from the server the task was created on
-# proves the block is gone. The proof therefore requires the endpoint this
-# process reaches (starting a stopped personal server) to equal the recorded
-# one. Prints missing|dead|alive|unproven.
+# argument). Rex ids are never reused, so a structured not-found from the
+# server the task was created on proves the block is gone. A server restart
+# may restore the session and its blocks as fresh shells, which read dead.
+# The proof requires the endpoint this process reaches (starting a stopped
+# personal server) to equal the recorded one. Prints missing|dead|alive|unproven.
 fm_backend_rex_endpoint_absence_recheck() {  # <target> <recorded-server>
   local target=$1 recorded=${2:-} now state
   [ -n "$recorded" ] || { printf 'unproven'; return 0; }

@@ -12,7 +12,7 @@ fm_pilot_validate() { # <approach> <harness> <raw-launch> <backend>
     return 1
   fi
   case "$4" in
-    tmux|orca|herdr) ;;
+    tmux|orca|herdr|rex) ;;
     *) echo "error: pilot skill invocation is unsupported on backend $4" >&2; return 1 ;;
   esac
 }

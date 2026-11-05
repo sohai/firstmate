@@ -20,7 +20,7 @@ sleep() {
 }
 fm_pilot_send() { printf 'send %s %s\n' "$1" "$2" >> "$LOG"; return "$SEND_RC"; }
 
-for backend in tmux orca herdr; do
+for backend in tmux orca herdr rex; do
   for approach in grill-with-docs grill-me wayfinder; do
     : > "$LOG"
     rm -f "$READY_FILE"

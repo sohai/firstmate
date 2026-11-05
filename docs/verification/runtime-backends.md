@@ -2421,6 +2421,26 @@ ok - rex e2e: daemon session killed by exact id on stop
 ok - rex e2e: record + .afk cleared on stop
 ```
 
+### Pilot invocation
+
+Verified on 2026-11-05 with Rex `0.0.1793645657-gd018d2` (API revision 10).
+The pilot regression covers all three native approach commands after initial-turn readiness, unconfirmed submission, unsupported-backend refusal, long initial turns, and endpoint exit.
+The Rex adapter regression uses its fake CLI with the real busy-record writer, live classifier, pilot invoker, and `fm-send.sh` to prove a Claude Stop event reaches typed slash-command submission and confirmation without using the steering inbox.
+The private-server smoke test verifies real Rex transport and restart recovery; these commands do not launch a live Claude pilot.
+
+```sh
+bash bin/fm-test-run.sh tests/fm-pilot-slash-invoke.test.sh tests/fm-backend-rex.test.sh
+bash bin/fm-test-run.sh tests/fm-backend-rex-smoke.test.sh
+```
+
+```text
+ok - pilot sends each native approach command only after readiness on supported backends
+ok - Rex pilot: Claude Stop hook readiness reaches fm-send typed slash submission and confirmation
+ok - real rex: line submit, capture, and a derived viewport of exactly size.rows lines; literal and every mapped key send
+ok - real rex: after server restart, a restored block reads dead and reclaim reuses its session
+ok - real rex: all state-changing calls stayed within this run's private server
+```
+
 ### Push events
 
 Rechecked on 2026-10-22 on the same Rex build, macOS, and jq.

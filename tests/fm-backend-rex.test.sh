@@ -6,9 +6,9 @@
 # (sessions > windows > blocks) in a JSON file, so placement, cleanup, and
 # absence proofs are asserted against the resulting server state, not against
 # call counts. It mirrors the real CLI's verified exit codes (2 bad command
-# line, 3 not found, 4 unreachable) and its "a stopped server forgets every
-# session" behavior. Real `jq` is used (a required tool for this backend). The
-# real-server smoke test lives in tests/fm-backend-rex-smoke.test.sh.
+# line, 3 not found, 4 unreachable) and models session loss on server stop.
+# Real `jq` is used (a required tool for this backend). The real-server smoke
+# test also covers restored sessions in tests/fm-backend-rex-smoke.test.sh.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -492,6 +492,33 @@ test_send_literal_and_keys() {
   assert_equals enter "$(cat "$dir/fake/keys")" "send_text_line must submit with Enter"
   assert_scoped_calls "$dir" "input"
   pass "rex input: literal text after --, no call for empty input, verified key names only, line submit"
+}
+
+test_pilot_hook_readiness_and_typed_send() {
+  local dir out sid bid t u verdict
+  dir=$(new_case pilot)
+  out=$(rex_env "$dir" 'fm_backend_rex_create_task fm-pilot /tmp')
+  read -r sid _ bid <<<"$out"
+  t="${sid#session:}:${bid#block:}"
+  u=${bid#block:}
+  mkdir -p "$dir/home/config"
+  printf 'backend=rex\nwindow=%s\nharness=claude\nkind=pilot\n' "$t" >"$dir/home/state/pilot.meta"
+  bash "$ROOT/bin/fm-busy-event.sh" arm "$dir/home/state" pilot >/dev/null || fail 'could not arm pilot lifecycle'
+  verdict=$(rex_env "$dir" ". \"\$0/bin/fm-busy-lib.sh\"; fm_busy_classify_live rex '$t' claude pilot \"\$STATE\"")
+  assert_equals 'busy fm-spawn' "$verdict" 'Rex pilot must wait for its initial turn'
+  bash "$ROOT/bin/fm-busy-event.sh" apply "$dir/home/state" pilot idle --current-gen \
+    --source claude-hook --event stop || fail 'could not record pilot Stop hook'
+  verdict=$(rex_env "$dir" ". \"\$0/bin/fm-busy-lib.sh\"; fm_busy_classify_live rex '$t' claude pilot \"\$STATE\"")
+  assert_equals 'idle claude-hook' "$verdict" 'Rex pilot must observe the completed Claude turn'
+  printf '╭────╮\r\n│    │\r\n╰────╯' >"$dir/fake/capture/$u.vt"
+  printf '2;2' >"$dir/fake/cursor/$u"
+  out=$(rex_env "$dir" "FM_ROOT_OVERRIDE=$dir/home" ". \"\$0/bin/fm-busy-lib.sh\"; . \"\$0/bin/fm-pilot-lib.sh\"; SCRIPT_DIR=\"\$0/bin\"; CONFIG=\"\$FM_HOME/config\"; fm_pilot_invoke wayfinder rex '$t' claude pilot \"\$STATE\" fm-pilot" 2>&1) \
+    || fail "Rex pilot typed slash invocation was not confirmed: $out"
+  assert_equals '/mattpocock-skills:wayfinder' "$(cat "$dir/fake/sent")" 'the pilot must send the native slash command verbatim'
+  assert_equals enter "$(cat "$dir/fake/keys")" 'the slash command must be submitted'
+  [ ! -d "$dir/home/state/pilot.inbox" ] || fail 'a native slash command must bypass the inbox'
+  assert_scoped_calls "$dir" 'pilot invocation'
+  pass 'Rex pilot: Claude Stop hook readiness reaches fm-send typed slash submission and confirmation'
 }
 
 # --- push events -------------------------------------------------------------
@@ -1037,6 +1064,7 @@ test_agent_state_sees_a_harness_below_a_shell_foreground
 test_native_busy_trusts_live_owner_only
 test_current_path_follows_foreground
 test_send_literal_and_keys
+test_pilot_hook_readiness_and_typed_send
 test_kill_closes_and_retires_per_home_session
 test_kill_never_retires_a_foreign_session
 test_kill_refuses_without_proof

@@ -112,7 +112,7 @@ pass "real rex: relaunch reclaim opens a tab in the exact session, and a gone se
 
 rex_test_assert_isolated
 
-# --- server stop, passive recovery, and reclaim after session loss -------------
+# --- server stop, passive recovery, and reclaim -------------------------------
 LIVE=$(fm_backend_rex_target "$SMOKE_SID" "$MAIN_BLOCK")
 [ "$(fm_backend_rex_block_presence "$LIVE")" = present ] || fail "the launcher block must be present before the server stops"
 rex_test_stop_server
@@ -124,8 +124,24 @@ rex_test_stop_server
   || fail "every passive read must disable autostart itself, got:"$'\n'"$(cat "$WORK/calls")"
 pass "real rex: passive reads disable autostart and do not start a stopped server"
 rex_test_start_server || fail "the private Rex server did not recover after restart"
-[ "$(fm_backend_rex_endpoint_absence_recheck "$LIVE" "$ENDPOINT")" = missing ] \
-  || fail "a session lost at server stop must be proven missing after the private server recovers"
-fm_backend_rex_create_task_in_session "$SMOKE_SID" fm-test-after-restart "$WORK" >/dev/null 2>&1
-[ "$?" = 2 ] || fail "reclaim in a session lost at server stop must return 2"
-pass "real rex: after server restart, the recorded session is gone and reclaim creates nothing"
+case "$(fm_backend_rex_block_presence "$LIVE")" in
+  present)
+    restored_shell_ready() { [ "$(fm_backend_rex_endpoint_absence_recheck "$LIVE" "$ENDPOINT")" = dead ]; }
+    wait_for 50 restored_shell_ready || fail "a restored block must be proven dead, not missing, once its shell is ready"
+    TRIPLE3=$(fm_backend_rex_create_task_in_session "$SMOKE_SID" fm-test-after-restart "$WORK") \
+      || fail "reclaim must reuse the restored session"
+    read -r SID3 _ BID3 <<<"$TRIPLE3"
+    [ "$SID3" = "$SMOKE_SID" ] || fail "reclaim must preserve the restored session id"
+    fm_backend_rex_kill "$(fm_backend_rex_target "$SID3" "$BID3")" || fail "could not close the reclaimed tab"
+    pass "real rex: after server restart, a restored block reads dead and reclaim reuses its session"
+    ;;
+  missing)
+    [ "$(fm_backend_rex_endpoint_absence_recheck "$LIVE" "$ENDPOINT")" = missing ] \
+      || fail "a session lost at server stop must be proven missing after the private server recovers"
+    fm_backend_rex_create_task_in_session "$SMOKE_SID" fm-test-after-restart "$WORK" >/dev/null 2>&1
+    [ "$?" = 2 ] || fail "reclaim in a session lost at server stop must return 2"
+    pass "real rex: after server restart, the recorded session is gone and reclaim creates nothing"
+    ;;
+  *) fail "could not determine whether the private server restored its session" ;;
+esac
+rex_test_assert_isolated
