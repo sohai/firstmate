@@ -112,6 +112,71 @@ test_pilot_spawn_records_kind_and_defaults_to_claude() {
   pass "fm-spawn: --pilot records kind=pilot with no delivery posture, defaults to claude, and carries the pilot role"
 }
 
+# Routed pilots: with dispatch profiles active a pilot is routed like any
+# worker, so its launch must carry the pilot rule's explicit model and effort and
+# never borrow a supervisor pin or a native default. The home also pins its
+# secondmate supervisors to Sonnet high, which must not leak into the pilot.
+test_routed_pilot_requires_explicit_profile_and_ignores_supervisor_pin() {
+  local rec id out status meta launch_log launch
+  id='pool-pilot-routed-r16'
+  rec=$(make_case pilot-routed "$id")
+  read_case_record "$rec"
+  printf '\nThis is a PILOT task: an interactive shaping session with the captain, not a delivery.\nPilot approach: wayfinder\n' \
+    >> "$HOME_DIR/data/$id/brief.md"
+  printf 'claude claude-sonnet-5-5 high\n' > "$HOME_DIR/config/secondmate-harness"
+  printf '%s\n' '{"preferred_provider":"codex","rules":[{"when":"The brief kind is pilot.","use":{"harness":"claude","model":"claude-opus-5-5","effort":"high"}}],"default":[{"harness":"codex","model":"gpt-6.1-sol","effort":"high"},{"harness":"claude","model":"claude-sonnet-5-5","effort":"high"}]}' \
+    > "$HOME_DIR/config/crew-dispatch.json"
+  meta="$HOME_DIR/state/$id.meta"
+
+  out=$(run_spawn "$id" --pilot)
+  status=$?
+  [ "$status" -ne 0 ] || fail "a routed pilot without a harness should be refused"
+  assert_contains "$out" "config/crew-dispatch.json is active - pass an explicit harness" \
+    "a routed pilot without a harness did not hit the dispatch backstop"
+  assert_absent "$meta" "a pilot refused for its harness wrote task metadata"
+
+  out=$(run_spawn "$id" --pilot --harness claude)
+  status=$?
+  [ "$status" -ne 0 ] || fail "a routed pilot without model and effort should be refused"
+  assert_contains "$out" "a routed pilot needs an explicit --model --effort" \
+    "a routed pilot without model and effort was not refused by name"
+  assert_absent "$meta" "a pilot refused for its profile wrote task metadata"
+
+  out=$(run_spawn "$id" --pilot --harness claude --model claude-opus-5-5)
+  status=$?
+  [ "$status" -ne 0 ] || fail "a routed pilot without effort should be refused"
+  assert_contains "$out" "a routed pilot needs an explicit --effort" "a routed pilot without effort was not refused by name"
+  assert_absent "$meta" "a pilot refused for its effort wrote task metadata"
+  [ -z "$(git -C "$POOL_DIR" status --porcelain)" ] || fail "a refused pilot changed the pooled copy"
+  [ "$(git -C "$POOL_DIR" rev-parse HEAD)" = "$INITIAL_SHA" ] || fail "a refused pilot refreshed or moved the pooled copy"
+
+  (
+    for _ in $(seq 1 300); do
+      if [ -f "$HOME_DIR/state/$id.busy-gen" ]; then
+        "$ROOT/bin/fm-busy-event.sh" apply "$HOME_DIR/state" "$id" idle --current-gen \
+          --source claude-hook --event stop --turn-ended >/dev/null 2>&1 && exit 0
+      fi
+      sleep 0.1
+    done
+  ) &
+  launch_log="$CASE_DIR/launch.log"
+  : > "$launch_log"
+  out=$(FM_FAKE_LAUNCH_LOG="$launch_log" run_spawn "$id" --pilot --harness claude --model claude-opus-5-5 --effort high)
+  status=$?
+  wait
+  expect_code 1 "$status" "a routed pilot should launch and stop only at the unconfirmable approach invocation"$'\n'"$out"
+  assert_contains "$out" "approach invocation was not confirmed" "the routed pilot failed before its approach invocation"
+  assert_grep "kind=pilot" "$meta" "the routed pilot did not record kind=pilot"
+  assert_grep "harness=claude" "$meta" "the routed pilot did not record its claude harness"
+  assert_grep "model=claude-opus-5-5" "$meta" "the routed pilot did not record its routed model"
+  assert_grep "effort=high" "$meta" "the routed pilot did not record its routed effort"
+  launch=$(cat "$launch_log")
+  assert_contains "$launch" "--model 'claude-opus-5-5' --effort 'high'" "the routed pilot launch did not carry its explicit model and effort"
+  assert_not_contains "$launch" "claude-sonnet-5-5" "the routed pilot borrowed the supervisor's Sonnet pin"
+  assert_not_contains "$launch" "--effort 'max'" "the routed pilot launched at max effort"
+  pass "fm-spawn: a routed pilot needs its explicit harness, model, and effort, and launches on them rather than a supervisor pin"
+}
+
 test_pilot_spawn_refuses_ship_only_flags_and_batches() {
   local rec id out status
   id='pool-pilot-flags-r15'
@@ -1450,6 +1515,7 @@ test_opt_in_still_refuses_an_unclean_slot_first() {
 test_remote_seeded_home_spawns_from_treehouse_pool
 test_pilot_spawn_records_kind_and_defaults_to_claude
 test_pilot_spawn_refuses_ship_only_flags_and_batches
+test_routed_pilot_requires_explicit_profile_and_ignores_supervisor_pin
 test_pool_slot_claim_follows_the_spawn_outcome
 test_refused_launch_leaves_the_pool_for_a_retry_and_a_second_task
 test_refused_launch_spares_per_id_paths_under_a_contended_spawn_lock

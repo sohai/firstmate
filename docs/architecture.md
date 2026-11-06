@@ -363,7 +363,7 @@ Ship tasks change projects and ship by project mode (`no-mistakes`, `direct-PR`,
 The intake and authority contract in `AGENTS.md` owns when separate scout research is warranted.
 
 Pilot tasks are interactive shaping sessions: the one worker kind the captain talks to directly, in its own terminal, so the interview does not run in the first mate's context.
-A pilot isolates and takes the backlog gate exactly as a scout does, with a scratch worktree for reading and throwaway prototypes, and launches on claude by default, outside dispatch profiles, because Matt Pocock's skills are a Claude plugin.
+A pilot isolates and takes the backlog gate exactly as a scout does, with a scratch worktree for reading and throwaway prototypes, and runs on claude because Matt Pocock's skills are a Claude plugin; without dispatch profiles it defaults to claude, and with them it is routed like any worker and must carry its explicit model and effort.
 It never changes the project, pushes, or dispatches; its durable outputs are a spec, a wayfinder map, decisions, glossary terms, and proposed tickets under `data/<id>/`, which firstmate files into the backlog and dispatches as ordinary workers.
 A pilot waiting at its prompt for the captain is classified as a healthy wait rather than stale, and a dead agent still surfaces.
 Teardown requires its artifacts and the captain-call completion gate.

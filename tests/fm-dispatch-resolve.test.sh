@@ -421,6 +421,9 @@ expect_code 0 "$code" "clear exits 0"
 assert_contains "$out" 'dispatch-resolve:' "TOON block header"
 assert_contains "$out" '  status: clear' "clear status"
 assert_contains "$out" '  rule: rule_4 (A simple bug fix with a stated root cause.)   confidence: 0.9' "rule and confidence line"
+rules_sha=$(shasum -a 256 "$HOME_DIR/config/crew-dispatch.json" 2>/dev/null | awk '{print $1}')
+[ -n "$rules_sha" ] || rules_sha=$(sha256sum "$HOME_DIR/config/crew-dispatch.json" | awk '{print $1}')
+assert_contains "$out" "  config: sha256=$rules_sha" "the answer names the hash of the rules it was resolved against"
 assert_contains "$out" "  profile: --harness 'cursor' --model 'cursor-grok-4.6-medium'" "argmax picks the highest spendPriority"
 assert_contains "$out" 'candidate: claude:sonnet  provider=claude  scope=all_models  remaining=79%  spendPriority=-0.4627  runway=projected_exhaustion  -> eligible' "every candidate is accounted for"
 assert_contains "$out" 'candidate: kimi:kimi-code/k3  provider=kimi  -> eligible, unranked: provider kimi unmeasured (unknown): disclosed uncertainty' "unmeasured provider stays listed as eligible and unranked"
@@ -1379,10 +1382,28 @@ sent=$(jq -r .state.task.brief "$LOG/body")
 assert_contains "$sent" $'Brief kind: scout (report only)\n\n## Captain\'s intent' "a scout brief's contract line names its kind"
 assert_not_contains "$sent" 'This is a SCOUT task' "the scout contract line itself is not sent"
 
+{ cat "$SCAFFOLD_BRIEF"; printf '%s\n' 'This is a PILOT task: an interactive shaping session with the captain, not a delivery.' 'Pilot approach: wayfinder'; } > "$KIND_BRIEF"
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$KIND_BRIEF"
+sent=$(jq -r .state.task.brief "$LOG/body")
+assert_contains "$sent" $'Brief kind: pilot (interactive shaping session)\n\n## Captain\'s intent' "a pilot brief's contract line names its kind"
+assert_not_contains "$sent" 'This is a PILOT task' "the pilot contract line itself is not sent"
+assert_not_contains "$sent" 'Pilot approach' "the pilot approach line is not sent"
+
+# A ship that builds pilot tooling talks about pilots in its task text but has
+# no pilot contract line, so it must not be tagged as a pilot session.
+SHIP_PILOT_BRIEF="$TMP_ROOT/ship-pilot-brief.md"
+printf '%s\n' '# Task' "## Captain's intent" 'Make pilot launches resolve through dispatch.' '## Firstmate spec' 'Teach the pilot intake to pass an explicit model.' '# Definition of done' 'Delivery contract: mode=local-only' > "$SHIP_PILOT_BRIEF"
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$SHIP_PILOT_BRIEF"
+sent=$(jq -r .state.task.brief "$LOG/body")
+assert_contains "$sent" 'Make pilot launches resolve through dispatch.' "a pilot-tooling ship still sends its task sections"
+assert_not_contains "$sent" 'Brief kind:' "a ship that implements pilot tooling is not tagged as a pilot"
+
 reset_log
 TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
 assert_equals "$(cat "$BRIEF")" "$(jq -r .state.task.brief "$LOG/body")" "a brief with neither heading is sent whole"
-pass "only the brief's task sections and scout tag reach the model, with a whole-brief fallback"
+pass "only the brief's task sections and scout or pilot tag reach the model, with a whole-brief fallback"
 
 # --- escalate: captain approval ------------------------------------------------
 reset_log

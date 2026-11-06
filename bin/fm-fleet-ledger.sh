@@ -12,6 +12,7 @@
 #   bin/fm-brief.sh              appended (in every worker's status command,
 #                                right after its unchanged plain append)
 #   bin/fm-spawn.sh              dispatched (fresh spawns only, never relaunch)
+#   bin/fm-control.sh            relaunched (a completed guarded relaunch)
 #   bin/fm-watch.sh              capture, once per poll cycle
 #   bin/fm-pr-check.sh           pr_ready (a PR registered for review, not the
 #                                merge-time re-record from bin/fm-pr-merge.sh)
@@ -20,7 +21,8 @@
 #   bin/fm-teardown.sh           cleaned_up
 #
 # Usage:
-#   fm-fleet-ledger.sh dispatched <task> <kind> <project> <harness> <model>
+#   fm-fleet-ledger.sh dispatched <task> <kind> <project> <harness> <model> <effort>
+#   fm-fleet-ledger.sh relaunched <task> <harness> <model> <effort> <from-harness> <from-model> <from-effort>
 #   fm-fleet-ledger.sh pr_ready <task> <url>
 #   fm-fleet-ledger.sh merged <task> pr <url>
 #   fm-fleet-ledger.sh merged <task> local
@@ -65,7 +67,7 @@ LOCK="$STATE/.fleet-ledger.lock"
 TEXT_MAX_CHARS=2000
 
 usage() {
-  echo "usage: fm-fleet-ledger.sh dispatched <task> <kind> <project> <harness> <model> | pr_ready <task> <url> | merged <task> pr <url> | merged <task> local | cleaned_up <task> | capture | appended <config> <state>/<task>.status" >&2
+  echo "usage: fm-fleet-ledger.sh dispatched <task> <kind> <project> <harness> <model> <effort> | relaunched <task> <harness> <model> <effort> <from-harness> <from-model> <from-effort> | pr_ready <task> <url> | merged <task> pr <url> | merged <task> local | cleaned_up <task> | capture | appended <config> <state>/<task>.status" >&2
   exit 2
 }
 
@@ -75,7 +77,8 @@ task_ok() {
 
 cmd=${1:-}
 case "$cmd" in
-  dispatched) { [ "$#" -eq 6 ] && task_ok "$2"; } || usage ;;
+  dispatched) { [ "$#" -eq 7 ] && task_ok "$2"; } || usage ;;
+  relaunched) { [ "$#" -eq 8 ] && task_ok "$2"; } || usage ;;
   pr_ready) { [ "$#" -eq 3 ] && task_ok "$2" && [ -n "$3" ]; } || usage ;;
   merged)
     task_ok "${2:-}" || usage
@@ -145,7 +148,7 @@ append() {
   local event=$1 task=$2 extra=$3 line
   shift 3
   line=$(jq -cn --arg event "$event" --arg task "$task" "$@" \
-    "def n: if . == \"\" then null else . end; {v: 1, ts: (now | floor), event: \$event, task: \$task} + ($extra)") \
+    "def n: if . == \"\" then null else . end; def d: if . == \"default\" then null else n end; {v: 1, ts: (now | floor), event: \$event, task: \$task} + ($extra)") \
     || return 1
   printf '%s\n' "$line" >> "$LEDGER"
 }
@@ -209,8 +212,14 @@ case "$cmd" in
   dispatched)
     rm -f -- "$(offset_path "$2")"
     append task.dispatched "$2" \
-      '{kind: ($kind | n), project: ($project | n), harness: ($harness | n), model: ($model | n)}' \
-      --arg kind "$3" --arg project "$4" --arg harness "$5" --arg model "$6" || rc=1
+      '{kind: ($kind | n), project: ($project | n), harness: ($harness | n), model: ($model | n), effort: ($effort | n)}' \
+      --arg kind "$3" --arg project "$4" --arg harness "$5" --arg model "$6" --arg effort "$7" || rc=1
+    ;;
+  relaunched)
+    append task.relaunched "$2" \
+      '{harness: ($harness | n), model: ($model | d), effort: ($effort | d), from: {harness: ($from_harness | n), model: ($from_model | d), effort: ($from_effort | d)}}' \
+      --arg harness "$3" --arg model "$4" --arg effort "$5" \
+      --arg from_harness "$6" --arg from_model "$7" --arg from_effort "$8" || rc=1
     ;;
   pr_ready)
     capture_task "$2" || rc=1

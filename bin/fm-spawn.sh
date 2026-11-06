@@ -247,9 +247,13 @@
 #   else failed. A relaunch and a --secondmate spawn are never counted against
 #   capacity.
 #   With no harness arg, a crewmate/scout spawn resolves the CREW harness only when
-#   config/crew-dispatch.json is absent. When that file exists, crewmate/scout
-#   spawns require an explicit harness so firstmate cannot silently skip dispatch
-#   profile consultation. A --secondmate spawn is exempt and resolves the SECONDMATE
+#   config/crew-dispatch.json is absent. When that file exists, crewmate, scout,
+#   and pilot spawns require an explicit harness so firstmate cannot silently skip
+#   dispatch profile consultation. They also require --model (and --effort) when
+#   every profile the file declares for that harness sets it, and a pilot always
+#   requires both, so a native default never stands in for a routed tuple; the
+#   check is presence only, so an explicit per-task override still wins, and
+#   relaunches and raw launch commands are exempt. A --secondmate spawn is exempt and resolves the SECONDMATE
 #   harness (config/secondmate-harness -> config/crew-harness -> own), so the
 #   secondmate-vs-crewmate split is DURABLE across every respawn (recovery,
 #   /updatefirstmate, restart). A bare adapter name (claude|codex|opencode|pi|pi-signed|grok|kimi|cursor|gemini|muse|rovo|omp|agy|devin|commandcode|cortex|kiro)
@@ -337,10 +341,10 @@
 #   fm-send and requires its confirmation; failures retain the task record for
 #   inspection. The wait has no time limit; interruption is reported for inspection.
 #   A pilot isolates, takes the backlog gate, and refuses the ship-only flags
-#   exactly as a scout does, and with no harness argument it launches on claude - the
-#   harness Matt Pocock's skills run on - rather than the crew harness or a dispatch
-#   profile; an explicit --harness is still honored, and the strongest reasoning
-#   effort is an explicit --effort at intake. Batch dispatch refuses --pilot, because
+#   exactly as a scout does. Without config/crew-dispatch.json and with no harness
+#   argument it launches on claude - the harness Matt Pocock's skills run on - rather
+#   than the crew harness; with that file it takes the dispatch backstop above, like
+#   any routed worker, and the approach invocation still requires claude. Batch dispatch refuses --pilot, because
 #   a pilot is one conversation with the captain. --secondmate records kind=secondmate and launches in a
 #   provisioned firstmate home; the default is kind=ship.
 #   Before a secondmate launch, the home is fast-forwarded to the primary's
@@ -1675,7 +1679,7 @@ spawn_remote_secondmate() {
     echo "error: remote secondmate $id launched, but its reply source could not be armed; endpoint metadata is preserved" >&2
     return 1
   fi
-  [ ! -e "$CONFIG/fleet-ledger" ] || FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG "$SCRIPT_DIR/fm-fleet-ledger.sh" dispatched "$id" secondmate "" "$harness" "${model#-}" || true
+  [ ! -e "$CONFIG/fleet-ledger" ] || FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG "$SCRIPT_DIR/fm-fleet-ledger.sh" dispatched "$id" secondmate "" "$harness" "${model#-}" "${effort#-}" || true
   echo "spawned $id harness=$harness kind=secondmate mode=secondmate yolo=off window=remote:$id worktree=$home remote=$host backend=$remote_backend"
   return 0
 }
@@ -3218,10 +3222,10 @@ case "$ARG3" in
   if [ "$KIND" = secondmate ]; then
     HARNESS=$("$FM_ROOT/bin/fm-harness.sh" secondmate "$ID")
     harness_src='config/secondmate-harness (falling back to config/crew-harness)'
-  elif [ "$KIND" = pilot ]; then
+  elif [ "$KIND" = pilot ] && [ ! -f "$CONFIG/crew-dispatch.json" ]; then
     # A pilot runs Matt Pocock's skills, a Claude plugin, so claude is its
-    # default whatever the crew harness or dispatch profiles say; the pilot is a
-    # conversation with the captain rather than crew work to be routed by quota.
+    # default whatever the crew harness says. With dispatch profiles active, a
+    # pilot is routed like any worker and falls through to the backstop below.
     HARNESS=claude
     harness_src='the pilot default (claude)'
   else
@@ -3245,6 +3249,47 @@ case "$ARG3" in
   }
   ;;
 esac
+
+# Explicit-axis backstop (see header): a routed launch must carry the model and
+# effort its dispatch profile declares, so a native default can never stand in
+# for a routed tuple. Presence is checked, never membership, so an explicit
+# per-task override of either axis still wins.
+dispatch_required_axes() { # <harness> <kind>: prints the axes this launch must pass
+  jq -r --arg h "$1" --arg kind "$2" '
+    def profiles($v): if ($v | type) == "array" then $v elif ($v | type) == "object" then [$v] else [] end;
+    [(.rules // [])[]? | profiles(.use?)[]?] + profiles(.default?)
+    | map(select(type == "object" and .harness == $h)) as $mine
+    | ["model", "effort"][]
+    | . as $axis
+    | select($kind == "pilot" or (($mine | length) > 0 and ($mine | all(has($axis)))))
+  ' "$CONFIG/crew-dispatch.json"
+}
+if [ "$RELAUNCH" -eq 0 ] && [ "$RAW_LAUNCH" -eq 0 ] && [ "$KIND" != secondmate ] \
+   && [ -f "$CONFIG/crew-dispatch.json" ]; then
+  command -v jq >/dev/null 2>&1 || {
+    echo "error: config/crew-dispatch.json is active but jq is not installed, so its declared model and effort axes cannot be checked; install jq" >&2
+    exit 1
+  }
+  required_axes=$(dispatch_required_axes "$HARNESS" "$KIND" 2>/dev/null) || {
+    echo "error: config/crew-dispatch.json is unreadable or malformed; fix it rather than launching around it" >&2
+    exit 1
+  }
+  missing_axes= missing_names=
+  for axis in $required_axes; do
+    case "$axis" in
+      model) [ -n "$MODEL" ] || { missing_axes="$missing_axes --model"; missing_names=model; } ;;
+      effort) [ -n "$EFFORT" ] || { missing_axes="$missing_axes --effort"; missing_names="${missing_names:+$missing_names and }effort"; } ;;
+    esac
+  done
+  if [ -n "$missing_axes" ]; then
+    if [ "$KIND" = pilot ]; then
+      echo "error: config/crew-dispatch.json is active - a routed pilot needs an explicit${missing_axes} resolved from the dispatch rules, so a native default never stands in for the pilot's routed model and effort." >&2
+    else
+      echo "error: config/crew-dispatch.json is active and every $HARNESS profile it declares sets $missing_names - pass the resolved${missing_axes} so a native default never stands in for the routed profile." >&2
+    fi
+    exit 1
+  fi
+fi
 
 # muse, gemini, devin, commandcode, polytoken, cortex, and kiro are verified as CREWMATE/SCOUT adapters only. A secondmate is
 # a firstmate instance, so it needs a primary supervision protocol.
@@ -8170,7 +8215,7 @@ SPAWN_ACCOUNT=
 [ -z "$WORKER_ACCOUNT_PROVIDER" ] || SPAWN_ACCOUNT="$SPAWN_ACCOUNT account_provider=$WORKER_ACCOUNT_PROVIDER"
 [ -z "$OMP_PROFILE_PIN" ] || SPAWN_ACCOUNT="$SPAWN_ACCOUNT omp_profile=$OMP_PROFILE_PIN"
 # Opt-in fleet activity ledger (docs/fleet-ledger.md); off costs one file test.
-[ ! -e "$CONFIG/fleet-ledger" ] || [ "$RELAUNCH" -eq 1 ] || FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG "$SCRIPT_DIR/fm-fleet-ledger.sh" dispatched "$ID" "$KIND" "${PROJ_ABS##*/}" "$HARNESS" "$MODEL" || true
+[ ! -e "$CONFIG/fleet-ledger" ] || [ "$RELAUNCH" -eq 1 ] || FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG "$SCRIPT_DIR/fm-fleet-ledger.sh" dispatched "$ID" "$KIND" "${PROJ_ABS##*/}" "$HARNESS" "$MODEL" "$EFFORT" || true
 # Opt-in Herdr project groups (docs/herdr-backend.md "Project groups") tag the
 # new endpoint now rather than at the next watcher poll; off costs one file test.
 [ ! -e "$CONFIG/herdr-project-groups" ] || [ "$BACKEND" != herdr ] || FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$CONFIG "$SCRIPT_DIR/fm-herdr-groups.sh" sync "$ID" || true

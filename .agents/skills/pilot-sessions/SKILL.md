@@ -8,7 +8,7 @@ metadata:
 
 # Pilot sessions
 
-A pilot is the one worker the captain talks to directly: an interactive shaping session in its own terminal, run on Claude with Matt Pocock's skills at the strongest reasoning level.
+A pilot is the one worker the captain talks to directly: an interactive shaping session in its own terminal, run on Claude with Matt Pocock's skills on the explicit model and effort its intake resolves.
 `AGENTS.md` hard rule 4 and section 7 own the contract; `bin/fm-brief.sh --pilot` owns the brief the pilot reads; this skill owns the decisions around it.
 A pilot reads the project, interviews the captain, and may research and prototype, but never changes the project, pushes, opens a PR, or dispatches work.
 Everything durable goes into `data/<id>/`, and firstmate turns it into backlog items, glossary terms, and workers when the captain is done.
@@ -40,10 +40,13 @@ If the `mattpocock-skills` plugin is not installed, that is a blocker to report 
 2. Scaffold with `bin/fm-brief.sh <id> <repo> --pilot --approach <approach>`, adding `--base-branch` only for a named branch.
    Fill `## Captain's intent` with the captain's own ask and the context needed to read it, and `## Firstmate spec` with only the build instructions the ask needs, as section 11 requires of any brief.
    For a later sitting, say in the intent which saved map it continues.
-3. Load `harness-adapters`, then spawn with `bin/fm-spawn.sh <id> <project-dir> --pilot --effort max`.
-   A pilot launches on claude with no harness argument and takes no delivery flags or dispatch profile; the captain's approved shape for pilots is the strongest reasoning level, which is the explicit preference `AGENTS.md` section 4 asks for before using `max`.
+3. Resolve the pilot's profile through `AGENTS.md` section 4 intake like any worker's: when `config/crew-dispatch.json` exists, run `bin/fm-dispatch-resolve.sh` on the written brief, which tags it as a pilot session, and take the pilot rule's concrete harness, model, and effort from its `clear` answer or from the full intake on any other outcome.
+   Without a dispatch file, choose an explicit model and effort under section 4's effort policy and the captain's recorded pilot preference, and never `max` without that explicit preference.
+   The approach invocation needs claude, so a profile on another harness is a configuration problem to report rather than a reason to launch elsewhere.
+4. Load `harness-adapters`, then spawn with `bin/fm-spawn.sh <id> <project-dir> --pilot --harness claude --model <model> --effort <effort>`, taking no delivery flags.
+   With a dispatch file, spawn refuses a pilot that lacks any of the three before it makes a copy or a terminal, so a native default or a supervisor's own pin never stands in for the pilot's profile.
    Spawn waits for the initial brief turn and submits the approach skill as a typed slash command; if it reports an unconfirmed launch, inspect the terminal before retrying.
-4. Tell the captain which terminal tab the pilot is in and that they can switch to it and start talking.
+5. Tell the captain which terminal tab the pilot is in and that they can switch to it and start talking.
    A pilot, like any worker, takes a worktree place against `config/project-capacity`.
 
 ## While it runs

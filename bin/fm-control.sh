@@ -1301,6 +1301,11 @@ do_relaunch() {
 
   journal_write complete "${CHECKPOINT_LINES[@]}" "$note_line" "exit_result=$exit_result"
   RELAUNCH_ACTIVE=0
+  # Opt-in fleet activity ledger (docs/fleet-ledger.md); off costs one file test.
+  ledger_config=${FM_CONFIG_OVERRIDE:-$FM_HOME/config}
+  [ ! -e "$ledger_config/fleet-ledger" ] || FM_HOME=$FM_HOME FM_STATE_OVERRIDE=$STATE FM_CONFIG_OVERRIDE=$ledger_config \
+    "$SCRIPT_DIR/fm-fleet-ledger.sh" relaunched "$ID" "$TARGET_HARNESS" "$TARGET_MODEL" "$TARGET_EFFORT" \
+    "$PRIOR_RECORDED_HARNESS" "$PRIOR_MODEL" "$PRIOR_EFFORT" || true
   echo "relaunched $ID harness=$TARGET_HARNESS from=$PRIOR_RECORDED_HARNESS model=$TARGET_MODEL effort=$TARGET_EFFORT backend=$BACKEND endpoint=$T worktree=$WT"
 }
 

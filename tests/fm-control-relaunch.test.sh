@@ -920,6 +920,40 @@ test_same_harness_relaunch_keeps_the_profile_axes() {
   pass "fm-control relaunch: a same-harness relaunch keeps the profile axes it was running with"
 }
 
+# A routed task keeps its resolved model across a relaunch under active
+# dispatch profiles, and each completed relaunch records its before and after
+# profile in the opt-in fleet ledger.
+test_routed_relaunch_preserves_the_model_and_records_the_profile_change() {
+  local dir out rc rows
+  dir=$(new_case routedrelaunch rl-routed)
+  add_ship_task "$dir" rl-routed claude
+  sed 's/^model=default$/model=claude-opus-5-5/; s/^effort=default$/effort=high/' \
+    "$dir/home/state/rl-routed.meta" > "$dir/home/state/rl-routed.meta.tmp"
+  mv "$dir/home/state/rl-routed.meta.tmp" "$dir/home/state/rl-routed.meta"
+  mkdir -p "$dir/home/config"
+  printf '%s\n' '{"rules":[{"when":"intricate work","use":{"harness":"claude","model":"claude-opus-5-5","effort":"high"}}]}' \
+    > "$dir/home/config/crew-dispatch.json"
+  : > "$dir/home/config/fleet-ledger"
+
+  out=$(run_control "$dir" rl-routed relaunch --note "same profile"); rc=$?
+  expect_code 0 "$rc" "a routed same-harness relaunch should succeed under active dispatch profiles"$'\n'"$out"
+  [ "$(meta_field "$dir" rl-routed model)" = claude-opus-5-5 ] || fail "the routed model should carry across the relaunch"
+  [ "$(meta_field "$dir" rl-routed effort)" = high ] || fail "the routed effort should carry across the relaunch"
+
+  out=$(run_control "$dir" rl-routed relaunch --model claude-sonnet-5-5 --note "explicit downgrade"); rc=$?
+  expect_code 0 "$rc" "an explicit model change should relaunch"$'\n'"$out"
+  [ "$(meta_field "$dir" rl-routed model)" = claude-sonnet-5-5 ] || fail "the explicit model should replace the routed one"
+
+  rows=$(jq -c 'select(.event == "task.relaunched") | [.task, .harness, .model, .effort, .from.harness, .from.model, .from.effort]' \
+    "$dir/home/state/fleet-ledger.jsonl")
+  assert_equals "$(cat <<'EOF'
+["rl-routed","claude","claude-opus-5-5","high","claude","claude-opus-5-5","high"]
+["rl-routed","claude","claude-sonnet-5-5","high","claude","claude-opus-5-5","high"]
+EOF
+)" "$rows" "relaunch ledger rows"
+  pass "fm-control relaunch: a routed relaunch keeps its model unless changed, and records each before and after profile"
+}
+
 test_native_ultra_relaunch_preserves_profile_and_rejects_before_stop() {
   local dir out rc id=rl-ultra
   dir=$(new_case native-ultra "$id")
@@ -3163,6 +3197,7 @@ test_harness_switch_does_not_carry_the_old_profile_axes
 test_harness_switch_resolves_a_prefixed_recorded_harness
 test_prefixed_recorded_harness_requires_explicit_replacement
 test_same_harness_relaunch_keeps_the_profile_axes
+test_routed_relaunch_preserves_the_model_and_records_the_profile_change
 test_native_ultra_relaunch_preserves_profile_and_rejects_before_stop
 test_signed_out_worker_account_pin_refuses_before_stop
 test_worker_account_pin_follows_the_relaunch

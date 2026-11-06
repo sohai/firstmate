@@ -496,6 +496,82 @@ test_active_dispatch_profile_allows_positional_harness() {
   pass "active crew-dispatch profile allows the legacy positional harness form"
 }
 
+test_active_dispatch_profile_requires_declared_axes() {
+  local rec id out status
+  id=profile-axes-ship-z17
+  rec=$(make_spawn_case profile-axes-ship claude "$id")
+  read_case_record "$rec"
+  enable_dispatch_profile "$HOME_DIR"
+
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness codex)
+  status=$?
+  expect_code 1 "$status" "a routed ship without the declared model and effort should be refused"
+  assert_contains "$out" "every codex profile it declares sets model and effort - pass the resolved --model --effort" \
+    "the axis refusal did not name both missing axes"
+  assert_absent "$HOME_DIR/state/$id.meta" "the axis refusal should happen before meta is written"
+
+  out=$(run_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --scout --harness grok --model grok-4)
+  status=$?
+  expect_code 1 "$status" "a routed scout missing its declared effort should be refused"
+  assert_contains "$out" "pass the resolved --effort" "the scout refusal did not name the missing effort"
+  assert_absent "$HOME_DIR/state/$id.meta" "the scout axis refusal should happen before meta is written"
+  pass "active crew-dispatch profile refuses a routed launch missing a model or effort its harness profiles declare"
+}
+
+test_active_dispatch_profile_explicit_override_wins() {
+  local rec id other out status
+  id=profile-override-z18
+  other=profile-undeclared-z19
+  rec=$(make_spawn_case profile-override claude "$id" "$other")
+  read_case_record "$rec"
+  enable_dispatch_profile "$HOME_DIR"
+
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
+    "$id" "$PROJ_DIR" --harness codex --model gpt-5-mini --effort low)
+  status=$?
+  expect_code 0 "$status" "an explicit per-task model and effort override should launch"$'\n'"$out"
+  assert_meta_profile "$HOME_DIR/state/$id.meta" codex gpt-5-mini low
+
+  # A harness the file never declares has no routed axes to enforce, so an
+  # explicit captain choice of it keeps launching exactly as before.
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$other" "$PROJ_DIR" --harness claude)
+  status=$?
+  expect_code 0 "$status" "an explicit undeclared harness should not be held to another harness's axes"$'\n'"$out"
+  assert_meta_profile "$HOME_DIR/state/$other.meta" claude default default
+  pass "the axis check is presence only, so an explicit override of model, effort, or harness still wins"
+}
+
+test_active_dispatch_profile_undeclared_axis_stays_optional() {
+  local rec id out status
+  id=profile-optional-axis-z20
+  rec=$(make_spawn_case profile-optional-axis claude "$id")
+  read_case_record "$rec"
+  printf '%s\n' '{"rules":[{"when":"anything","use":[{"harness":"codex","model":"gpt-5","effort":"high"},{"harness":"codex"}]}]}' \
+    > "$HOME_DIR/config/crew-dispatch.json"
+
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness codex)
+  status=$?
+  expect_code 0 "$status" "a harness with a declared native-default profile should launch without the axes"$'\n'"$out"
+  assert_meta_profile "$HOME_DIR/state/$id.meta" codex default default
+  pass "an axis is required only when every profile for that harness declares it"
+}
+
+test_malformed_dispatch_profile_refuses_routed_launch() {
+  local rec id out status
+  id=profile-malformed-z21
+  rec=$(make_spawn_case profile-malformed claude "$id")
+  read_case_record "$rec"
+  printf '%s\n' '{"rules": [' > "$HOME_DIR/config/crew-dispatch.json"
+
+  out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
+    "$id" "$PROJ_DIR" --harness codex --model gpt-5 --effort high)
+  status=$?
+  expect_code 1 "$status" "a malformed dispatch file should refuse a routed launch"
+  assert_contains "$out" "config/crew-dispatch.json is unreadable or malformed" "the refusal did not name the malformed file"
+  assert_absent "$HOME_DIR/state/$id.meta" "the malformed-config refusal should happen before meta is written"
+  pass "a malformed dispatch file is an actionable refusal, never launched around"
+}
+
 # Replacing inherited config rather than appending the hooks entry loses the
 # scoped HTTPS credential helper. Execute the real emitted launch and ask Git,
 # rather than inspecting command text, to catch that credential widening. Every
@@ -2728,6 +2804,10 @@ test_active_dispatch_profile_requires_explicit_harness_for_ship
 test_active_dispatch_profile_requires_explicit_harness_for_scout
 test_active_dispatch_profile_allows_explicit_harness
 test_active_dispatch_profile_allows_positional_harness
+test_active_dispatch_profile_requires_declared_axes
+test_active_dispatch_profile_explicit_override_wins
+test_active_dispatch_profile_undeclared_axis_stays_optional
+test_malformed_dispatch_profile_refuses_routed_launch
 test_active_dispatch_profile_allows_raw_launch_command
 test_chained_raw_launch_strips_ai_trailer_in_every_step
 test_claude_threads_model_and_effort

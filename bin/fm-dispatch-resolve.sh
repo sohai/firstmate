@@ -44,7 +44,7 @@
 #
 # What it does when on with at least one rule: one POST with the project name and the brief's
 #   `## Captain's intent` and `## Firstmate spec` sections, tagged when it is a
-#   scout brief (the whole brief when it has neither section), as state and
+#   scout or pilot brief (the whole brief when it has neither section), as state and
 #   ONE Choice question whose options are every rule's `when` from
 #   config/crew-dispatch.json plus one fixed generic none option. The provider
 #   returns the matched rule, a probability per option, and a confidence. Everything
@@ -92,6 +92,7 @@
 #   dispatch-resolve:
 #     status: clear | ambiguous | escalate | error
 #     model/latency_ms/tokens, rule (when excerpt) and confidence, probabilities
+#     config: sha256=<hash of the rules file this answer was resolved against>
 #     fallback: <runner-up rule taken when the picked rule missed its own floor>
 #     reason: <why the status is not clear>
 #     preferred_provider: <family and preference or fallback decision, when applied>
@@ -298,6 +299,15 @@ RULES=$(mktemp) || die "mktemp failed"
 trap 'rm -f "$RULES"' EXIT
 cp "$RULES_PATH" "$RULES" || die "could not snapshot rules file: $RULES_PATH"
 chmod 400 "$RULES" || die "could not protect rules snapshot"
+# The hash only names which rules an answer came from, so a host without a
+# hashing tool reports it unknown rather than blocking the intake.
+CONFIG_SHA=
+if command -v shasum >/dev/null 2>&1; then
+  read -r CONFIG_SHA _ < <(shasum -a 256 "$RULES" 2>/dev/null)
+elif command -v sha256sum >/dev/null 2>&1; then
+  read -r CONFIG_SHA _ < <(sha256sum "$RULES" 2>/dev/null)
+fi
+[ -n "$CONFIG_SHA" ] || CONFIG_SHA=unknown
 VERIFIED_HARNESSES=$(fm_control_harnesses | jq -Rsc 'split("\n") | map(select(length > 0))')
 
 # The fields this tool consumes must be well formed; bootstrap owns the wider
@@ -442,13 +452,15 @@ never_send_check() {
 }
 
 # Send Jev only the task-specific sections bin/fm-brief.sh scaffolds, plus a
-# scout tag from the scout contract line; the rest of a scaffolded brief is
+# scout or pilot tag from that kind's contract line; the rest of a scaffolded brief is
 # standard boilerplate whose safety language reads as high stakes on every task.
 # A brief with neither section goes whole. Ship delivery mode is deliberately
 # not sent: live runs showed it pushing routine ship briefs to the top tier.
 brief_kind() {
   if grep -qxF 'This is a SCOUT task: the deliverable is a written report, not a PR.' "$BRIEF"; then
     printf 'Brief kind: scout (report only)\n\n'
+  elif grep -qxF 'This is a PILOT task: an interactive shaping session with the captain, not a delivery.' "$BRIEF"; then
+    printf 'Brief kind: pilot (interactive shaping session)\n\n'
   fi
 }
 task_sections() {
@@ -732,7 +744,7 @@ RESULT=$(jq -n --arg floor "$CONFIDENCE_FLOOR" --argjson lat "$LAT_MS" --arg non
     end
   end') || emit_error "resolution failed"
 
-TEXT=$(jq -r '
+TEXT=$(jq -r --arg config_sha "$CONFIG_SHA" '
   def flat: tostring | gsub("[\t\r\n]"; " ");
   def show($value): ($value // "-") | flat;
   def shell_arg: flat | @sh;
@@ -740,6 +752,7 @@ TEXT=$(jq -r '
   "  status: \(.status | flat)",
   "  model: \(show(.model))   latency_ms: \(show(.latency_ms))   tokens: \(show(.tokens.input_tokens))/\(show(.tokens.output_tokens))",
   "  rule: \(.rule | flat) (\(.rule_when | flat))   confidence: \(.confidence | flat)",
+  "  config: sha256=\($config_sha)",
   "  probabilities: \([.probabilities | to_entries[] | "\(.key | flat)=\(.value | flat)"] | join(" "))",
   (if .fallback then "  fallback: \(.fallback | flat)" else empty end),
   (if .reason then "  reason: \(.reason | flat)" else empty end),
