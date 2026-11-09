@@ -1048,9 +1048,26 @@ test_nm_run_progress_reads_captured_status() {
   pass "rex: validation progress reads captured no-mistakes status by column name"
 }
 
+test_notification_flags_per_kind_and_harness() {
+  local dir kind out
+  dir=$(new_case notification-flags)
+  for kind in ship scout secondmate; do
+    out=$(rex_env "$dir" "fm_backend_rex_claude_notification_settings $kind")
+    assert_equals ',"preferredNotifChannel":"notifications_disabled"' "$out" "a claude $kind must mute its notification channel"
+    out=$(rex_env "$dir" "fm_backend_rex_codex_notification_flags $kind")
+    assert_equals ' -c tui.notifications=false' "$out" "a codex $kind must turn its TUI notifications off"
+  done
+  out=$(rex_env "$dir" 'fm_backend_rex_claude_notification_settings pilot')
+  assert_equals ',"preferredNotifChannel":"ghostty"' "$out" "a claude pilot must select the explicit OSC 777 channel"
+  out=$(rex_env "$dir" 'fm_backend_rex_codex_notification_flags pilot')
+  assert_equals " -c tui.notifications=true -c 'tui.notification_method=\"osc9\"'" "$out" "a codex pilot must enable its TUI notifications over OSC 9"
+  pass "Rex notification flags mute every worker kind and enable only a pilot, on both harnesses"
+}
+
 test_bin_prefers_rex_bin_dir
 test_rex_spawn_refuses_unproven_remote_endpoint
 test_version_check_gates_api_revision
+test_notification_flags_per_kind_and_harness
 test_parse_target_restores_prefixes
 test_create_task_per_home_session_create_then_adopt
 test_create_task_uses_confirmed_launcher_session

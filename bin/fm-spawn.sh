@@ -559,6 +559,9 @@
 #                  reports (relaunch_resume_args below owns it; it supplies its
 #                  own leading space, and is empty on every fresh spawn and for
 #                  every other harness)
+#     __CODEXNOTIFICATIONS__ the codex TUI notification flags the Rex backend selects
+#                  per task kind (fm_backend_rex_codex_notification_flags in
+#                  bin/backends/rex.sh; supplies its own leading space, empty off Rex)
 #     __TURNEND__  absolute path to state/<task-id>.turn-ended (for harnesses whose
 #                  turn-end signal rides the launch command, e.g. codex -c notify=[...])
 #     __PIEXT__    absolute path to state/<task-id>.pi-ext.ts (pi busy-state extension,
@@ -2953,9 +2956,9 @@ launch_template() {
   # secondmate launch deliberately keeps hooks on but shares this approval posture.
   codex)
     if [ "$kind" = secondmate ]; then
-      printf '%s' 'codex __MODELFLAG____EFFORTFLAG____CODEXAPPROVALFLAG__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
+      printf '%s' 'codex __MODELFLAG____EFFORTFLAG____CODEXAPPROVALFLAG____CODEXNOTIFICATIONS__ "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     else
-      printf '%s' 'codex __MODELFLAG____EFFORTFLAG____CODEXAPPROVALFLAG__ --disable hooks -c "notify=[\"bash\",\"-c\",\"touch __TURNEND__\"]" "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
+      printf '%s' 'codex __MODELFLAG____EFFORTFLAG____CODEXAPPROVALFLAG____CODEXNOTIFICATIONS__ --disable hooks -c "notify=[\"bash\",\"-c\",\"touch __TURNEND__\"]" "$(__OPINPUT__ encode launch-brief < __BRIEF__)"'
     fi
     ;;
   opencode) printf '%s' 'OPENCODE_CONFIG_CONTENT='\''{"permission":{"*":"allow"}__EFFORTFLAG__}'\'' __OPENCODEBIN__ __MODELFLAG__--prompt "$(__OPINPUT__ encode launch-brief < __BRIEF__)"' ;;
@@ -3274,7 +3277,7 @@ if [ "$RELAUNCH" -eq 0 ] && [ "$RAW_LAUNCH" -eq 0 ] && [ "$KIND" != secondmate ]
     echo "error: config/crew-dispatch.json is unreadable or malformed; fix it rather than launching around it" >&2
     exit 1
   }
-  missing_axes= missing_names=
+  missing_axes='' missing_names=''
   for axis in $required_axes; do
     case "$axis" in
       model) [ -n "$MODEL" ] || { missing_axes="$missing_axes --model"; missing_names=model; } ;;
@@ -7502,11 +7505,16 @@ case "$LAUNCH" in
   if [ "$KIND" = secondmate ]; then
     LAUNCH=${LAUNCH//__CLAUDESETTINGS__/$(shell_quote "$STATE_REAL/$ID.claude-settings.json")}
   else
-    claude_settings="'{\"feedbackDrafts\":\"off\"__CLAUDEATTRIBUTION__}'"
+    claude_notification_settings=
+    [ "$BACKEND" != rex ] || claude_notification_settings=$(fm_backend_rex_claude_notification_settings "$KIND")
+    claude_settings="'{\"feedbackDrafts\":\"off\"${claude_notification_settings}__CLAUDEATTRIBUTION__}'"
     LAUNCH=${LAUNCH//__CLAUDESETTINGS__/$claude_settings}
   fi
   ;;
 esac
+codex_notification_flags=
+[ "$BACKEND" != rex ] || codex_notification_flags=$(fm_backend_rex_codex_notification_flags "$KIND")
+LAUNCH=${LAUNCH//__CODEXNOTIFICATIONS__/$codex_notification_flags}
 LAUNCH=${LAUNCH//__CODEXAPPROVALFLAG__/$CODEX_APPROVAL_FLAG}
 if [ "$KEEP_AI_TRAILERS" = 1 ]; then
   LAUNCH=${LAUNCH//__CLAUDEATTRIBUTION__/}

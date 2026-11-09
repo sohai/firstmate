@@ -209,6 +209,37 @@ fm_backend_rex_local_server_ensure() {
   return 1
 }
 
+# Rex raises a desktop notification for any program that emits an explicit
+# terminal notification, on top of the program-status alerts it derives from
+# OSC 7501. Only a pilot, the one worker the captain talks to directly, should
+# raise it, so spawn mutes the harness's own notification for every other kind
+# and enables it explicitly for a pilot. A Claude secondmate takes the same
+# setting from its home's .claude/settings.local.json instead, because its
+# launch settings come from a generated per-task file.
+
+# fm_backend_rex_claude_notification_settings <kind>: the JSON members spawn
+# appends to a Claude worker's inline --settings object (leading comma
+# included). `ghostty` selects Claude's OSC 777 channel and does not require
+# the Ghostty app.
+fm_backend_rex_claude_notification_settings() {
+  if [ "${1:-}" = pilot ]; then
+    printf '%s' ',"preferredNotifChannel":"ghostty"'
+  else
+    printf '%s' ',"preferredNotifChannel":"notifications_disabled"'
+  fi
+}
+
+# fm_backend_rex_codex_notification_flags <kind>: the codex -c flags spawn adds
+# to a launch (leading space included), with osc9 the explicit transport Rex
+# supports.
+fm_backend_rex_codex_notification_flags() {
+  if [ "${1:-}" = pilot ]; then
+    printf '%s' " -c tui.notifications=true -c 'tui.notification_method=\"osc9\"'"
+  else
+    printf '%s' ' -c tui.notifications=false'
+  fi
+}
+
 # fm_backend_rex_container_ensure: the spawn-time gate (tool, CLI, server).
 # The container itself is chosen inside fm_backend_rex_create_task, under the
 # session lock.

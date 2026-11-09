@@ -117,6 +117,14 @@ Spawning, reclaiming, and that retirement share one home-wide lock (`state/.rex-
 `bin/fm-control.sh` `exit` and `relaunch` work on Rex; [`agent-control.md`](agent-control.md#reclaiming-a-task-whose-endpoint-is-gone) owns the recorded-server absence proof, stopped-server recovery, reclaim placement, and reclaim-only shell-husk cleanup.
 An ordinary spawn refuses any block carrying the task's scoped label.
 
+## Worker notifications
+
+Rex also raises a desktop notification for any program that emits an explicit terminal notification, separately from the program-status alerts it derives from OSC 7501.
+On this backend `fm-spawn` therefore mutes that channel for every worker and turns it on only for a pilot, the one worker the captain talks to directly.
+A Claude ship or scout gets `preferredNotifChannel=notifications_disabled` in its inline `--settings`, a Claude pilot gets `ghostty` (Claude's OSC 777 channel, which does not need the Ghostty app), a Codex ship, scout, or secondmate gets `-c tui.notifications=false`, and a Codex pilot gets `tui.notifications=true` with `tui.notification_method="osc9"`.
+A Claude secondmate launches from a generated settings file, so set its channel in its home's untracked `.claude/settings.local.json`.
+Silencing Rex's own program-activity popups is a Rex client setting that Firstmate cannot change.
+
 ## Attention marks
 
 Opt-in: with `config/rex-status-marks` set to `on`, the captain sees which worker needs them from Rex itself.
