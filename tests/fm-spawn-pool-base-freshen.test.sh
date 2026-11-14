@@ -135,6 +135,16 @@ test_routed_pilot_requires_explicit_profile_and_ignores_supervisor_pin() {
     "a routed pilot without a harness did not hit the dispatch backstop"
   assert_absent "$meta" "a pilot refused for its harness wrote task metadata"
 
+  out=$(run_spawn "$id" --pilot --harness claude --model claude-opus-5-5 --effort high)
+  status=$?
+  [ "$status" -ne 0 ] || fail "a routed pilot with no recorded dispatch resolution should be refused"
+  assert_contains "$out" "has no recorded dispatch resolution" \
+    "a routed pilot with no recorded dispatch resolution was not refused by name"
+  assert_absent "$meta" "a pilot refused for its missing resolution wrote task metadata"
+
+  # An unclear resolution binds no flags, so the explicit-axis backstop is what
+  # still holds the pilot to a routed model and effort.
+  printf '{"task":"%s","status":"ambiguous","profile":null}\n' "$id" > "$HOME_DIR/data/$id/dispatch-resolution.json"
   out=$(run_spawn "$id" --pilot --harness claude)
   status=$?
   [ "$status" -ne 0 ] || fail "a routed pilot without model and effort should be refused"

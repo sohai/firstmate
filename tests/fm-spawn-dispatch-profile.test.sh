@@ -649,6 +649,7 @@ test_active_dispatch_profile_requires_declared_axes() {
   rec=$(make_spawn_case profile-axes-ship claude "$id")
   read_case_record "$rec"
   enable_dispatch_profile "$HOME_DIR"
+  record_dispatch "$HOME_DIR" "$id" ambiguous
 
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness codex)
   status=$?
@@ -672,6 +673,8 @@ test_active_dispatch_profile_explicit_override_wins() {
   rec=$(make_spawn_case profile-override claude "$id" "$other")
   read_case_record "$rec"
   enable_dispatch_profile "$HOME_DIR"
+  record_dispatch "$HOME_DIR" "$id" ambiguous
+  record_dispatch "$HOME_DIR" "$other" ambiguous
 
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
     "$id" "$PROJ_DIR" --harness codex --model gpt-5-mini --effort low)
@@ -695,6 +698,7 @@ test_active_dispatch_profile_undeclared_axis_stays_optional() {
   read_case_record "$rec"
   printf '%s\n' '{"rules":[{"when":"anything","use":[{"harness":"codex","model":"gpt-5","effort":"high"},{"harness":"codex"}]}]}' \
     > "$HOME_DIR/config/crew-dispatch.json"
+  record_dispatch "$HOME_DIR" "$id" ambiguous
 
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" "$id" "$PROJ_DIR" --harness codex)
   status=$?
@@ -709,6 +713,7 @@ test_malformed_dispatch_profile_refuses_routed_launch() {
   rec=$(make_spawn_case profile-malformed claude "$id")
   read_case_record "$rec"
   printf '%s\n' '{"rules": [' > "$HOME_DIR/config/crew-dispatch.json"
+  record_dispatch "$HOME_DIR" "$id" ambiguous
 
   out=$(run_ship_spawn "$HOME_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$LAUNCH_LOG" \
     "$id" "$PROJ_DIR" --harness codex --model gpt-5 --effort high)
