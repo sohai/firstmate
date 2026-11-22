@@ -179,6 +179,23 @@ if [ -n "${FAKE_CANARY_FILE:-}" ] && env | grep -qF -- "$(cat "$FAKE_CANARY_FILE
 fi
 printf '%s\n' "$*" >> "${QUOTA_AXI_CALLS:?}"
 [ "${FAKE_QUOTA_FAIL:-0}" = 1 ] && exit 1
+if [ "${1:-}" = --provider ]; then
+  provider=$2
+  [ "$provider" != "${FAKE_UNMEASURED_PROVIDER:-}" ] || exit 2
+  if [ "${3:-}" = --profile-only ]; then
+    case "$provider" in
+      claude) root=${CLAUDE_CONFIG_DIR:?} ;;
+      codex) root=${CODEX_HOME:?} ;;
+      *) exit 2 ;;
+    esac
+    [ -z "${QUOTA_AXI_SNAPSHOT+x}" ] || exit 2
+    printf '%s %s\n' "$provider" "$root" >> "$QUOTA_AXI_CALLS.roots"
+    jq --arg p "$provider" '.providers |= map(select(.provider == $p))' "$root/quota.json"
+  else
+    jq --arg p "$provider" '.providers |= map(select(.provider == $p))' "$QUOTA_AXI_FIXTURE"
+  fi
+  exit
+fi
 [ "${1:-}" = --json ] || exit 2
 cat "${QUOTA_AXI_FIXTURE:?}"
 SH
@@ -373,6 +390,23 @@ test_invalid_preferred_provider() (
   assert_absent "$LOG/quota-axi.calls" 'invalid preference never reads quota'
   pass "invalid preferred_provider: $value"
 )
+# The ambient snapshot favors Cursor. Only the pinned Claude root favors Claude.
+reset_log
+write_response "$RESPONSE" rule_4 0.9
+mkdir -p "$TMP_ROOT/work claude" "$TMP_ROOT/work codex"
+write_quota "$TMP_ROOT/work claude/quota.json" 0 0.99
+cp "$QUOTA" "$TMP_ROOT/work codex/quota.json"
+printf '%s\n' "$TMP_ROOT/work claude" > "$HOME_DIR/config/claude-account"
+printf '%s\n' "$TMP_ROOT/work codex" > "$HOME_DIR/config/codex-account"
+TYPESAFE_API_KEY=$KEY QUOTA_AXI_SNAPSHOT=ambient FAKE_UNMEASURED_PROVIDER=kimi run code out err "$BRIEF"
+assert_contains "$out" "profile: --harness 'claude'" "dispatch must rank Claude using the pin: $out $err"
+assert_contains "$out" 'provider kimi not in the quota snapshot' "an unsupported provider must remain unmeasured"
+assert_grep "claude $TMP_ROOT/work claude" "$QUOTA_AXI_CALLS.roots" "Claude read uses its declared root"
+assert_grep "codex $TMP_ROOT/work codex" "$QUOTA_AXI_CALLS.roots" "Codex read uses its declared root"
+assert_no_grep '^--json$' "$QUOTA_AXI_CALLS" "pinned dispatch must never query all ambient accounts"
+rm "$HOME_DIR/config/claude-account" "$HOME_DIR/config/codex-account"
+pass "dispatch ranks the pinned provider accounts alongside unpinned providers"
+
 preferred_failures=0
 for value in null false 42 '[]' '{}' '""' '"Codex"' '"codex\\n"' '" codex"'; do
   test_invalid_preferred_provider "$value" || preferred_failures=$((preferred_failures + 1))

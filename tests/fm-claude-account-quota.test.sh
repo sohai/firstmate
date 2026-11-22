@@ -183,6 +183,19 @@ test_absent_or_malformed_lists_refuse() {
   pass "an absent or malformed list refuses before any quota read"
 }
 
+test_single_pin_is_measured_in_isolation() {
+  local out rc
+  new_case single
+  account "$CASE/work" 88 0.7
+  printf '%s\n' "$CASE/work" > "$HOME_DIR/config/claude-account"
+  out=$(run_tool); rc=$?
+  expect_code 0 "$rc" "a single Claude pin should be measurable: $out"
+  assert_contains "$out" "row: $CASE/work  root=$CASE/work  scope=all_models  status=known  remaining=88%" "the helper must show the pinned account"
+  assert_grep "$CASE/work unset --provider claude --profile-only --json" "$CASE/reads" "the helper must read the pin in isolation"
+  pass "a single Claude pin is measured under its own root"
+}
+
+test_single_pin_is_measured_in_isolation
 test_two_accounts_print_their_own_rows
 test_the_model_scope_is_printed
 test_exhausted_and_unreadable_accounts_print_facts

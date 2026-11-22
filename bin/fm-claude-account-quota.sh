@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # fm-claude-account-quota.sh - measure each Claude account a home declares in
-# config/claude-accounts, in isolation, and print each one's quota facts.
+# config/claude-accounts or pins with config/claude-account, in isolation, and print each one's quota facts.
 #
 # Usage:
 #   fm-claude-account-quota.sh [--model <model>]
@@ -87,7 +87,12 @@ done
 
 command -v jq >/dev/null 2>&1 || die "jq is required"
 LISTED=$(fm_worker_account_list claude "$CONFIG") || exit 2
-[ -n "$LISTED" ] || die "this home declares no config/claude-accounts; there is nothing to measure"
+PIN=$(fm_worker_account_resolve claude "$CONFIG" config/claude-account) || exit 2
+if [ -n "$PIN" ]; then
+  [ -z "$LISTED" ] || die "config/claude-accounts and config/claude-account are both present"
+  LISTED=${PIN%%$'\t'*}
+fi
+[ -n "$LISTED" ] || die "this home declares no config/claude-accounts or config/claude-account; there is nothing to measure"
 
 if ! command -v quota-axi >/dev/null 2>&1; then
   printf 'claude-account-quota:\n  error: quota-axi not installed\n'

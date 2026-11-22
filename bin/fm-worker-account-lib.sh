@@ -10,6 +10,7 @@
 # Pinnable runners, each a credential store inside a root its vendor lets a
 # process select:
 #   claude          CLAUDE_CONFIG_DIR     config/claude-account
+#   codex           CODEX_HOME            config/codex-account (home-wide only)
 #   pi, pi-signed   PI_CODING_AGENT_DIR   config/pi-account
 #
 # The pin is opt-in: an absent file is no pin, and the launch keeps today's
@@ -39,6 +40,7 @@
 # USER, LOGNAME, and the selected root in its environment, so a credential
 # variable left in the caller cannot answer for a root that has no login:
 #   Claude: `claude auth status`, which exits 0 only when signed in.
+#   Codex:  `codex login status`, which exits 0 for a configured login.
 #   Pi:     `pi auth check --provider <p> --json --no-refresh`; status "ready"
 #           passes. `pi auth check` loads no extensions, so it answers
 #           not_ready/provider_not_found for an extension-registered provider,
@@ -78,10 +80,13 @@ FM_WORKER_ACCOUNT_CHECK_SECONDS=${FM_WORKER_ACCOUNT_CHECK_SECONDS:-30}
 # code.claude.com/docs/en/env-vars).
 FM_WORKER_ACCOUNT_CLAUDE_SHED="CLAUDE_CODE_USE_BEDROCK CLAUDE_CODE_USE_VERTEX CLAUDE_CODE_USE_FOUNDRY CLAUDE_CODE_USE_ANTHROPIC_AWS CLAUDE_CODE_USE_MANTLE ANTHROPIC_AUTH_TOKEN ANTHROPIC_API_KEY CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_PROFILE ANTHROPIC_FEDERATION_RULE_ID"
 
+FM_WORKER_ACCOUNT_CODEX_SHED="OPENAI_API_KEY CODEX_API_KEY CODEX_ACCESS_TOKEN CODEX_GUARDIAN_DECISIONS_API_KEY OPENAI_FEDERATION_RULE_ID OPENAI_IDENTITY_TOKEN_FILE OPENAI_IDENTITY_TOKEN_SOURCE OPENAI_SPIFFE_AUDIENCE OPENAI_WORKLOAD_IDENTITY_CONTEXT"
+
 # fm_worker_account_file <harness>
 # Prints the pin file name for a pinnable runner; returns 1 for any other.
 fm_worker_account_file() {
   case "$1" in
+  codex) printf '%s\n' codex-account ;;
   claude) printf '%s\n' claude-account ;;
   pi | pi-signed) printf '%s\n' pi-account ;;
   *) return 1 ;;
@@ -90,7 +95,7 @@ fm_worker_account_file() {
 
 # fm_worker_account_read <harness> <file>
 # Prints "declared<TAB>providers" for a valid pin, where declared is
-# `ordinary` or the absolute path and providers is empty for Claude. The final
+# `ordinary` or the absolute path and providers is empty for Claude and Codex. The final
 # newline is optional; any other control byte, including a CR, is malformed.
 # Parses bytes before the shell can drop NULs or trailing newlines; paths are
 # literal, never shell expressions. Returns 0 on success, 3 when the file does
@@ -107,7 +112,7 @@ fm_worker_account_read() {
     (-f $f && -r _) or exit 5;
     open(my $fh, "<", $f) or exit 5;
     my $body = do { local $/; <$fh> } // "";
-    if ($harness eq "claude") {
+    if ($harness eq "claude" || $harness eq "codex") {
       $body =~ /\A(ordinary|\/[^\x00-\x1f\x7f]*)\n?\z/ or exit 6;
       print $1, "\t";
     } else {
@@ -124,7 +129,7 @@ fm_worker_account_read() {
 # ordinary workers keep the supplied directory unchanged.
 fm_worker_account_config() {
   local harness=$1 config=$2 mate=${3:-} file candidate rc
-  if [ -z "$mate" ] || ! file=$(fm_worker_account_file "$harness"); then
+  if [ -z "$mate" ] || [ "$harness" = codex ] || ! file=$(fm_worker_account_file "$harness"); then
     printf '%s\n' "$config"
     return 0
   fi
@@ -140,8 +145,7 @@ fm_worker_account_config() {
 
 # fm_worker_account_resolve <harness> <config-dir> <setting>
 # Prints "declared<TAB>root<TAB>providers" for a valid pin, where root is the
-# directory the launch selects (empty for ordinary Claude, meaning
-# CLAUDE_CONFIG_DIR unset). Prints nothing and returns 0 when the runner is
+# directory the launch selects (empty for ordinary Claude and Codex). Prints nothing and returns 0 when the runner is
 # not pinnable or the home has no pin. On refusal prints one error naming the
 # file and returns 1.
 fm_worker_account_resolve() {
@@ -172,11 +176,12 @@ fm_worker_account_resolve() {
   # shellcheck disable=SC2088  # The fallbacks are literal text for the refusal.
   case "$harness" in
   claude) fallback='~/.claude with CLAUDE_CONFIG_DIR unset' ;;
+  codex) fallback='~/.codex with CODEX_HOME unset' ;;
   *) fallback='~/.pi/agent' ;;
   esac
   if [ "$declared" = ordinary ]; then
     case "$harness" in
-    claude) root= ;;
+    claude | codex) root= ;;
     *) root="${HOME:?HOME is required to resolve an ordinary Pi account}/.pi/agent" ;;
     esac
   fi
@@ -289,6 +294,15 @@ fm_worker_account_check() {
     fi
     return 1
     ;;
+  codex)
+    [ -z "$root" ] || clean+=("CODEX_HOME=$root")
+    if fm_run_timed "$FM_WORKER_ACCOUNT_CHECK_SECONDS" "${clean[@]}" \
+      "$executable" login status >/dev/null 2>&1 </dev/null; then
+      return 0
+    fi
+    echo "error: $setting pins Codex workers to $declared, which is not signed in (codex login status); sign in with codex login under that home, or change the pin" >&2
+    return 1
+    ;;
   pi | pi-signed)
     clean+=("PI_CODING_AGENT_DIR=$root")
     out=$(fm_run_timed "$FM_WORKER_ACCOUNT_CHECK_SECONDS" "${clean[@]}" \
@@ -335,7 +349,7 @@ fm_worker_account_request_valid() {
 # the caller keeps today's launch unchanged. For a pinned one, or a Claude
 # ship or scout launching on a declared config/claude-accounts entry named by
 # <account>, prints "declared<TAB>root<TAB>provider", where provider is the
-# Pi launch model's own (empty for Claude), after the model guard and the
+# Pi launch model's own (empty for Claude and Codex), after the model guard and the
 # sign-in check pass. On refusal prints one error and returns 1.
 # bin/fm-spawn.sh runs it before any endpoint exists, and bin/fm-control.sh
 # before a relaunch stops the live agent.
@@ -402,13 +416,18 @@ fm_worker_account_select() {
     providers=${root#*$'\t'}
     root=${root%%$'\t'*}
   fi
-  if [ "$harness" = claude ]; then
+  if [ "$harness" = claude ] || [ "$harness" = codex ]; then
+    local protected runner
+    case "$harness" in
+      claude) runner=Claude; protected="CLAUDE_CONFIG_DIR $FM_WORKER_ACCOUNT_CLAUDE_SHED" ;;
+      codex) runner=Codex; protected="HOME CODEX_HOME $FM_WORKER_ACCOUNT_CODEX_SHED" ;;
+    esac
     for word in $raw; do
       case "$word" in
       [A-Za-z_]*=*)
-        case " CLAUDE_CONFIG_DIR $FM_WORKER_ACCOUNT_CLAUDE_SHED " in
+        case " $protected " in
         *" ${word%%=*} "*)
-          echo "error: $setting pins Claude workers, but the raw launch command sets ${word%%=*}, which would override the pinned account; remove ${word%%=*} from the raw command, or change or remove $setting" >&2
+          echo "error: $setting pins $runner workers, but the raw launch command sets ${word%%=*}, which would override the pinned account; remove ${word%%=*} from the raw command, or change or remove $setting" >&2
           return 1
           ;;
         esac
@@ -437,13 +456,16 @@ fm_worker_account_select() {
   printf '%s\t%s\t%s\n' "$declared" "$root" "$provider"
 }
 
-# fm_worker_account_claude_shed
-# Prints the `env` launch prefix that unsets the environment credentials Claude
-# ranks above a pinned root's stored login. The caller appends the root
-# assignment, or -u CLAUDE_CONFIG_DIR for the ordinary account.
-fm_worker_account_claude_shed() {
-  local var prefix=env
-  for var in $FM_WORKER_ACCOUNT_CLAUDE_SHED; do
+# fm_worker_account_env <claude|codex>
+# The caller appends the root assignment or -u for the ordinary account.
+fm_worker_account_env() {
+  local var prefix=env shed
+  case "$1" in
+    claude) shed=$FM_WORKER_ACCOUNT_CLAUDE_SHED ;;
+    codex) shed=$FM_WORKER_ACCOUNT_CODEX_SHED ;;
+    *) return 1 ;;
+  esac
+  for var in $shed; do
     prefix="$prefix -u $var"
   done
   printf '%s\n' "$prefix"

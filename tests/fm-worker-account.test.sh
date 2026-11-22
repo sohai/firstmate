@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Behavior tests for the opt-in per-home worker account pin
-# (config/claude-account, config/pi-account; bin/fm-worker-account-lib.sh).
+# (config/claude-account, config/codex-account, config/pi-account; bin/fm-worker-account-lib.sh).
 #
 # Each case drives the real fm-spawn.sh through the shared fake tmux, which
 # records the launch command, then runs that command in a synthetic pane whose
@@ -69,7 +69,16 @@ esac
   printf 'ARGS=%s\n' "\$*"
 } > '$dir/pi-worker'
 SH
-  chmod +x "$fakebin/claude" "$fakebin/pi"
+  cat > "$fakebin/codex" <<SH
+#!/usr/bin/env bash
+if [ "\$*" = 'login status' ]; then
+  printf '%s %s %s\n' "\${CODEX_HOME-unset}" "\${OPENAI_API_KEY-unset}" "\${CODEX_ACCESS_TOKEN-unset}" >> '$dir/codex-checks'
+  [ -f "\${CODEX_HOME:-\$HOME/.codex}/auth.json" ]
+  exit
+fi
+printf '%s %s %s\n' "\${CODEX_HOME-unset}" "\${OPENAI_API_KEY-unset}" "\${CODEX_ACCESS_TOKEN-unset}" > '$dir/codex-worker'
+SH
+  chmod +x "$fakebin/claude" "$fakebin/pi" "$fakebin/codex"
   cp "$fakebin/pi" "$fakebin/pi-signed"
 }
 
@@ -112,7 +121,7 @@ run_pane() {
   env -i HOME="$HOME_DIR/user-home" PATH="$FAKEBIN:$PATH" TERM=xterm \
     CLAUDE_CONFIG_DIR="$CASE/ambient-claude" ANTHROPIC_API_KEY=ambient-pane-key \
     CLAUDE_CODE_OAUTH_TOKEN=ambient-pane-token CLAUDE_CODE_USE_BEDROCK=1 \
-    PI_CODING_AGENT_DIR="$CASE/ambient-pi" OPENAI_API_KEY=ambient-pane-openai \
+    CODEX_HOME="$CASE/ambient-codex" PI_CODING_AGENT_DIR="$CASE/ambient-pi" OPENAI_API_KEY=ambient-pane-openai CODEX_ACCESS_TOKEN=ambient-token \
     bash -c "$(cat "$CASE/launch.log")" || fail "the recorded launch failed in the synthetic pane"
 }
 
@@ -630,6 +639,54 @@ test_account_list_secondmate_needs_its_own_pin() {
   pass "a list never chooses a secondmate's account: it needs its own pin and refuses --account"
 }
 
+test_codex_pin_checks_launches_and_records_the_selected_root() {
+  local out rc id=acct-codex root expected
+  new_case pinned-codex codex
+  for root in "$CASE/work account" ordinary; do
+    expected=$root
+    if [ "$root" = ordinary ]; then
+      expected='unset'
+      mkdir -p "$HOME_DIR/user-home/.codex"
+      : > "$HOME_DIR/user-home/.codex/auth.json"
+    else
+      mkdir -p "$root"
+      : > "$root/auth.json"
+    fi
+    printf '%s\n' "$root" > "$HOME_DIR/config/codex-account"
+    out=$(OPENAI_API_KEY=ambient CODEX_HOME="$CASE/ambient-codex" spawn_ship "$id"); rc=$?
+    expect_code 0 "$rc" "a signed-in Codex pin should launch: $out"
+    assert_grep "account=$root" "$HOME_DIR/state/$id.meta" "the task must record its selected account"
+    assert_grep "$expected unset" "$CASE/codex-checks" "login status must receive only the selected account"
+    run_pane
+    [ "$(cat "$CASE/codex-worker")" = "$expected unset unset" ] || fail "the pane must launch with the checked Codex account"
+    id=acct-codex-ordinary
+  done
+  pass "Codex uses the same explicit or ordinary account for login status, the worker, and the task record"
+}
+
+test_codex_pin_refuses_invalid_and_signed_out_accounts() {
+  local out rc id=acct-codex-refuse body
+  new_case codex-refusals codex
+  for body in relative "$CASE/missing" $'ordinary\nextra'; do
+    printf '%s\n' "$body" > "$HOME_DIR/config/codex-account"
+    out=$(spawn_ship "$id"); rc=$?
+    expect_code 1 "$rc" "invalid Codex pin must refuse"
+    assert_refused_before_launch "$id" "$out" "config/codex-account"
+  done
+  assert_absent "$CASE/codex-checks" "invalid pins must refuse before login status"
+  mkdir -p "$CASE/signed-out"
+  printf '%s\n' "$CASE/signed-out" > "$HOME_DIR/config/codex-account"
+  out=$(OPENAI_API_KEY=ambient spawn_ship "$id"); rc=$?
+  expect_code 1 "$rc" "a signed-out Codex pin must refuse"
+  assert_refused_before_launch "$id" "$out" "which is not signed in (codex login status)"
+  out=$(spawn_ship "$id" --harness 'CODEX_HOME=/elsewhere codex exec'); rc=$?
+  expect_code 1 "$rc" "a raw Codex account override must refuse"
+  assert_refused_before_launch "$id" "$out" "raw launch command sets CODEX_HOME"
+  pass "Codex refuses malformed, missing, signed-out, and overridden pins before launch"
+}
+
+test_codex_pin_refuses_invalid_and_signed_out_accounts
+test_codex_pin_checks_launches_and_records_the_selected_root
 test_secondmate_account_override
 test_secondmate_account_refusals
 test_remote_secondmate_account_override_refuses_locally

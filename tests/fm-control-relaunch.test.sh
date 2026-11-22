@@ -1118,6 +1118,32 @@ test_worker_account_pin_follows_the_relaunch() {
   pass "fm-control relaunch: the replacement follows the home's current worker account pin"
 }
 
+test_codex_relaunch_reads_the_current_home_pin() {
+  local id=rl-codex-pin dir out rc
+  dir=$(new_case codex-pin "$id")
+  add_ship_task "$dir" "$id" codex
+  printf codex > "$dir/fake/command"
+  printf codex > "$dir/fake/becomes"
+  printf 'account=ordinary\n' >> "$dir/home/state/$id.meta"
+  mkdir -p "$dir/home/config" "$dir/new-root"
+  printf '%s\n' "$dir/new-root" > "$dir/home/config/codex-account"
+  cat > "$dir/fakebin/codex" <<'SH'
+#!/usr/bin/env bash
+[ "$*" = "login status" ] && [ -f "$CODEX_HOME/auth.json" ]
+SH
+  chmod +x "$dir/fakebin/codex"
+  out=$(run_control "$dir" "$id" relaunch --note "changed pin"); rc=$?
+  expect_code 1 "$rc" "the signed-out replacement must refuse"
+  assert_contains "$out" "codex login status" "the refusal should name the login check"
+  [ ! -s "$dir/fake/literal" ] || fail "a refused replacement must leave the running Codex alone"
+  : > "$dir/new-root/auth.json"
+  out=$(run_control "$dir" "$id" relaunch --note "changed pin"); rc=$?
+  expect_code 0 "$rc" "the signed-in replacement should launch: $out"
+  [ "$(meta_field "$dir" "$id" account)" = "$dir/new-root" ] || fail "replacement must record its current home pin"
+  assert_contains "$(cat "$dir/fake/literal")" "CODEX_HOME='$dir/new-root'" "the replacement should use the recorded pin"
+  pass "Codex relaunch checks the current home pin before stopping the worker and applies it to the replacement"
+}
+
 # add_listed_task <case-dir> <id> <recorded-account>: a live Claude ship
 # recorded on <recorded-account> in a home declaring two signed-in accounts,
 # first and second, plus a signed-out one.
@@ -3313,6 +3339,7 @@ test_routed_relaunch_preserves_the_model_and_records_the_profile_change
 test_native_ultra_relaunch_preserves_profile_and_rejects_before_stop
 test_signed_out_worker_account_pin_refuses_before_stop
 test_worker_account_pin_follows_the_relaunch
+test_codex_relaunch_reads_the_current_home_pin
 test_account_list_relaunch_reuses_the_recorded_account
 test_account_list_relaunch_moves_only_on_explicit_account
 test_account_list_relaunch_refusals_happen_before_stop
