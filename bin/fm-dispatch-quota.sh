@@ -23,10 +23,13 @@ esac
 command -v quota-axi >/dev/null 2>&1 || { echo 'error: quota-axi not installed' >&2; exit 1; }
 claude_pin=$(fm_worker_account_resolve claude "$CONFIG" config/claude-account) || exit 2
 codex_pin=$(fm_worker_account_resolve codex "$CONFIG" config/codex-account) || exit 2
-if [ -n "$claude_pin" ] && { [ -e "$CONFIG/claude-accounts" ] || [ -L "$CONFIG/claude-accounts" ]; }; then
-  echo 'error: config/claude-accounts and config/claude-account are both present' >&2
-  exit 2
-fi
+for runner in claude codex; do
+  pin_var=${runner}_pin
+  if [ -n "${!pin_var}" ] && { [ -e "$CONFIG/$runner-accounts" ] || [ -L "$CONFIG/$runner-accounts" ]; }; then
+    echo "error: config/$runner-accounts and config/$runner-account are both present" >&2
+    exit 2
+  fi
+done
 if [ -z "$claude_pin$codex_pin" ]; then
   [ "$format" != json ] || exec quota-axi --json
   exec quota-axi
