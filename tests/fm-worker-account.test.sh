@@ -764,7 +764,7 @@ test_codex_pin_checks_launches_and_records_the_selected_root() {
   for root in "$CASE/work account" ordinary; do
     expected=$root
     if [ "$root" = ordinary ]; then
-      expected=unset
+      expected='unset'
       signed_in_codex_home "$HOME_DIR/user-home/.codex"
     else
       signed_in_codex_home "$root"
