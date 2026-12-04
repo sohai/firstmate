@@ -219,6 +219,22 @@ test_tutor_spawn_records_kind_and_launches_on_the_crew_harness() {
   pass "fm-spawn: --tutor records kind=tutor with no delivery posture, launches on the crew harness, and carries the tutor role"
 }
 
+test_tutor_spawn_refuses_hermes() {
+  local rec id out status
+  id='pool-tutor-hermes'
+  rec=$(make_case tutor-hermes "$id")
+  read_case_record "$rec"
+  printf '\nThis is a TUTOR task: an interactive Socratic tutoring session with the captain, not a delivery.\n' \
+    >> "$HOME_DIR/data/$id/brief.md"
+  out=$(run_spawn "$id" --tutor --harness hermes --backend tmux)
+  status=$?
+  expect_code 1 "$status" "a tutor spawn on Hermes should be refused"$'\n'"$out"
+  assert_contains "$out" "'hermes' is not verified to run a tutor task" \
+    "Hermes was not refused for tutor work"
+  assert_absent "$HOME_DIR/state/$id.meta" "a refused Hermes tutor wrote task metadata"
+  pass "fm-spawn: refuses Hermes tutors before writing task metadata"
+}
+
 # A --tutor spawn must be handed a tutor brief, refuses the ship delivery flags
 # and batch dispatch like a pilot, and when dispatch profiles are active needs
 # its routed model and effort like a pilot.
@@ -1595,6 +1611,7 @@ test_pilot_spawn_records_kind_and_defaults_to_claude
 test_pilot_spawn_refuses_ship_only_flags_and_batches
 test_routed_pilot_requires_explicit_profile_and_ignores_supervisor_pin
 test_tutor_spawn_records_kind_and_launches_on_the_crew_harness
+test_tutor_spawn_refuses_hermes
 test_tutor_spawn_refuses_wrong_brief_ship_flags_batches_and_unrouted_axes
 test_pool_slot_claim_follows_the_spawn_outcome
 test_refused_launch_leaves_the_pool_for_a_retry_and_a_second_task

@@ -358,8 +358,8 @@
 #   kind=tutor (the interactive Socratic tutoring session the captain talks to directly,
 #   scaffolded by bin/fm-brief.sh --tutor and governed by the tutor-sessions skill): it
 #   is handled exactly like a pilot except that it needs no approach invocation, so with
-#   no harness argument it launches on the crew harness like a scout and it may run on any
-#   verified harness; its brief must carry the tutor contract line. Batch dispatch refuses --pilot and --tutor, because
+#   no harness argument it uses the crew harness. The harness must be verified
+#   for tutors and the brief must carry the tutor contract line. Batch dispatch refuses --pilot and --tutor, because
 #   each is one conversation with the captain. --secondmate records kind=secondmate and launches in a
 #   provisioned firstmate home; the default is kind=ship.
 #   Before a secondmate launch, the home is fast-forwarded to the primary's
@@ -3288,8 +3288,6 @@ case "$ARG3" in
   # active (a pilot always launches on claude instead). Resolving here on every spawn is what makes the split DURABLE - a
   # respawn (recovery, /updatefirstmate, restart) re-resolves, so
   # config/secondmate-harness keeps governing secondmate launches across restarts.
-  # The launch_template lookup below is the unverified-adapter guard for both
-  # kinds: a harness with no template aborts the spawn.
   if [ "$KIND" = secondmate ]; then
     HARNESS=$("$FM_ROOT/bin/fm-harness.sh" secondmate "$ID")
     harness_src='config/secondmate-harness (falling back to config/crew-harness)'
@@ -3307,19 +3305,28 @@ case "$ARG3" in
     HARNESS=$("$FM_ROOT/bin/fm-harness.sh" crew)
     harness_src='config/crew-harness'
   fi
-  LAUNCH=$(launch_template "$HARNESS" "$KIND") || {
-    echo "error: no launch template for harness '$HARNESS' (from $harness_src or detection); pass a raw launch command to use an unverified adapter" >&2
-    exit 1
-  }
   ;;
 *)
   HARNESS=$ARG3
-  LAUNCH=$(launch_template "$HARNESS" "$KIND") || {
-    echo "error: unknown harness '$HARNESS'; pass a raw launch command to use an unverified adapter" >&2
-    exit 1
-  }
   ;;
 esac
+
+if { [ "$KIND" = pilot ] || [ "$KIND" = tutor ]; } &&
+   ! fm_control_harness_supports_kind "$HARNESS" "$KIND"; then
+  echo "error: '$HARNESS' is not verified to run a $KIND task" >&2
+  exit 1
+fi
+
+if [ "$RAW_LAUNCH" -eq 0 ]; then
+  LAUNCH=$(launch_template "$HARNESS" "$KIND") || {
+    if [ -z "$ARG3" ]; then
+      echo "error: no launch template for harness '$HARNESS' (from $harness_src or detection); pass a raw launch command to use an unverified adapter" >&2
+    else
+      echo "error: unknown harness '$HARNESS'; pass a raw launch command to use an unverified adapter" >&2
+    fi
+    exit 1
+  }
+fi
 
 case "$DISPATCH_OVERRIDE" in *[![:print:]]*) echo 'error: --dispatch-override must be a printable reason' >&2; exit 1 ;; esac
 DISPATCH_RECORD="$DATA/$ID/dispatch-resolution.json"

@@ -28,7 +28,8 @@ When the topic has no project behind it, host the tutor in the firstmate reposit
    Fill `## Captain's intent` with the captain's own ask - the topic and any target level or scope they named - and `## Firstmate spec` with only the build instructions the ask needs, as section 11 requires of any brief.
    For a later sitting, say in the intent which saved progress it continues.
 3. Resolve the tutor's profile through `AGENTS.md` section 4 intake like any worker's: when `config/crew-dispatch.json` exists, run `bin/fm-dispatch-resolve.sh` on the written brief, which tags it as a tutor session, and take the matched rule's concrete harness, model, and effort from its `clear` answer or from the full intake on any other outcome.
-   Without a dispatch file, choose an explicit model and effort under section 4's effort policy; a tutor needs no Claude plugin, so it may run on any verified interactive harness.
+   Choose a harness that `fm_control_harness_supports_kind` in `bin/fm-control-lib.sh` permits for tutors and that the selected backend supports.
+   Without a dispatch file, choose an explicit model and effort under section 4's effort policy.
 4. Load `harness-adapters`, then spawn with `bin/fm-spawn.sh <id> <project-dir> --tutor --harness <harness> --model <model> --effort <effort>`, taking no delivery flags.
    With a dispatch file, spawn refuses a tutor that lacks any of the three, exactly as it refuses a pilot.
    When the home declares `config/claude-accounts` or `config/codex-accounts`, a Claude or Codex tutor also passes `--account <entry>`, chosen under `quota-array-dispatch` like any worker's.

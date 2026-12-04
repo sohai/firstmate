@@ -378,7 +378,7 @@ Pilots and tutors share scout worktree isolation and backlog admission, keep dur
 Pilots use a Claude plugin for interactive shaping, so spawn invokes the chosen approach after launch.
 The [`pilot-sessions` skill](../.agents/skills/pilot-sessions/SKILL.md) owns approach selection and how firstmate files pilot output.
 
-Tutors read the vendored Socratic teaching method directly from the path in their launch brief, so the session works with the verified interactive harnesses supported by the selected backend.
+Tutors read the vendored Socratic teaching method directly from the path in their launch brief and require a harness verified for tutors on the selected backend.
 The [`tutor-sessions` skill](../.agents/skills/tutor-sessions/SKILL.md) owns the method's provenance, session records, and how firstmate continues a session.
 
 ## Dispatch profiles
