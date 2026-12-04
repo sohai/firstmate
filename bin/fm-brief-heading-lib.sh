@@ -93,3 +93,21 @@ fm_brief_task_heading_present() {  # <file> <heading>
   fm_brief_heading_parse - "$2" present >/dev/null <<<"$task"
 }
 
+
+# The fixed Setup line that marks a scout, pilot, or tutor brief. bin/fm-brief.sh
+# writes it, bin/fm-spawn.sh refuses a --tutor spawn whose brief lacks it, and
+# bin/fm-dispatch-resolve.sh tags the routed brief kind from it.
+fm_brief_kind_contract() {  # <scout|pilot|tutor>
+  case "$1" in
+    scout) printf '%s\n' 'This is a SCOUT task: the deliverable is a written report, not a PR.' ;;
+    pilot) printf '%s\n' 'This is a PILOT task: an interactive shaping session with the captain, not a delivery.' ;;
+    tutor) printf '%s\n' 'This is a TUTOR task: an interactive Socratic tutoring session with the captain, not a delivery.' ;;
+    *) return 1 ;;
+  esac
+}
+
+fm_brief_has_kind_contract() {  # <file> <scout|pilot|tutor>
+  local line
+  line=$(fm_brief_kind_contract "$2") || return 1
+  grep -qxF -- "$line" "$1" 2>/dev/null
+}

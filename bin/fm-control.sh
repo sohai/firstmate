@@ -77,7 +77,7 @@
 #              axis for the replacement. With no explicit axis, a secondmate
 #              re-resolves its durable config/secondmate-harness pin (harness
 #              plus its optional model and effort tokens) exactly as any other
-#              respawn does, while a ship, scout, or pilot keeps the exact adapter
+#              respawn does, while a ship, scout, pilot, or tutor keeps the exact adapter
 #              already recorded for it.
 #              A prefixed raw-command basename cannot reconstruct its launch
 #              command, so relaunch requires an explicit --harness for it.
@@ -99,7 +99,7 @@
 #              keeps its conversation, so a new turn or a provider change on
 #              it continues the same agent rather than a fresh one
 #              (fm_control_backend_relaunch_supported).
-#              --note is required for a ship, scout, or pilot, whose replacement
+#              --note is required for a ship, scout, pilot, or tutor, whose replacement
 #              inherits the local copy but none of the conversation; a
 #              secondmate reconciles its own home's records at startup, so its
 #              standing charter is never rewritten.
@@ -1183,7 +1183,7 @@ safe_checkpoint() {
 }
 
 # record_note: put the required progress note somewhere durable, and - for a
-# ship, scout, or pilot, whose only record of the interrupted reasoning is the
+# ship, scout, pilot, or tutor, whose only record of the interrupted reasoning is the
 # conversation about to be discarded - into the instructions the replacement
 # actually reads. A secondmate's charter is a durable standing document and is
 # never rewritten: a secondmate reconciles its own home's records at startup,
@@ -1194,7 +1194,7 @@ record_note() {
   stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   printf '%s\n' "$NOTE" > "$NOTE_FILE"
   case "$KIND" in
-    ship|scout|pilot)
+    ship|scout|pilot|tutor)
       cp -p "$RELAUNCH_BRIEF" "$BRIEF_PRIOR" \
         || die "could not preserve task $ID's instructions before recording the progress note"
       {
@@ -1227,7 +1227,7 @@ do_relaunch() {
   resolve_relaunch_profile
 
   case "$KIND" in
-    ship|scout|pilot)
+    ship|scout|pilot|tutor)
       RELAUNCH_BRIEF="$DATA/$ID/brief.md"
       [ -f "$RELAUNCH_BRIEF" ] \
         || die "task $ID has no instructions at $RELAUNCH_BRIEF; refusing to relaunch a worker with nothing to work from"

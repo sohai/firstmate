@@ -4,9 +4,10 @@
 # Usage: fm-spawn.sh <task-id> <project-dir> --mode <no-mistakes|direct-PR|local-only> --yolo <on|off> [--branch-prefix <prefix>] [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--herdr-resume-lock-wait]
 #        fm-spawn.sh <task-id> <project-dir> --scout [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--hermes-profile <name>] [--account <entry>] [--backend <name>] [--herdr-resume-lock-wait]
 #        fm-spawn.sh <task-id> <project-dir> --pilot [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--backend <name>] [--herdr-resume-lock-wait]
+#        fm-spawn.sh <task-id> <project-dir> --tutor [--base-branch <branch>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--dispatch-override <reason>] [--backend <name>] [--herdr-resume-lock-wait]
 #        fm-spawn.sh <task-id> [<firstmate-home>] [--harness <name>|harness|launch-command] [--model <name>] [--effort <level>] [--backend <name>] --secondmate
 #   --mode and --yolo are this task's delivery contract, REQUIRED for every ship
-#   spawn and refused on --scout, --pilot, and --secondmate spawns. Firstmate resolves both
+#   spawn and refused on --scout, --pilot, --tutor, and --secondmate spawns. Firstmate resolves both
 #   per task at intake (AGENTS.md section 7); data/projects.md holds the captain's
 #   standing posture as context, not as this task's answer, so a spawn never looks
 #   the mode up. A ship spawn additionally reads the brief's recorded
@@ -28,14 +29,14 @@
 #   in the task metadata for bin/fm-dod-lib.sh's ready-report gate. A
 #   registry entry the parser refuses stops the spawn rather than launching on a
 #   guessed posture. A
-#   ship, scout, or pilot spawn also refuses leftover `{TASK}` / `{FIRSTMATE_SPEC}`
+#   ship, scout, pilot, or tutor spawn also refuses leftover `{TASK}` / `{FIRSTMATE_SPEC}`
 #   placeholders, an empty Task, an incomplete pair of Task subsections, or a
 #   `## Captain's intent` line opening with a Captain label or address.
 #   When config/herdr-lifecycle-spawn-guard exists, a brief naming
 #   bin/fm-herdr-lab.sh or a listed Herdr session/server lifecycle command must
 #   carry the Herdr isolation contract emitted by bin/fm-brief.sh --herdr-lab;
 #   the refusal names the first such match.
-#   Every ship, scout, or pilot spawn renders `launch-brief.md`; for a no-mistakes ship
+#   Every ship, scout, pilot, or tutor spawn renders `launch-brief.md`; for a no-mistakes ship
 #   it also carries the current `--intent` contract and the extracted captain
 #   intent. A legacy mixed Task is accepted there only under bin/fm-dod-lib.sh's
 #   provenance-marking rules; unmarked legacy Tasks stop for migration rather
@@ -51,7 +52,7 @@
 #   prints a one-line deviation notice and continues, because the registered
 #   prefix is the captain's standing preference and the brief agreement above
 #   already guarantees the worker's instructions match the branch.
-#   --base-branch is the optional branch selected at intake for a ship, scout, or pilot
+#   --base-branch is the optional branch selected at intake for a ship, scout, pilot, or tutor
 #   to start from and target instead of origin's default branch. A fresh launch
 #   resets its pooled copy to origin/<branch>, refusing when the project has no
 #   origin or origin lacks that branch, or when the project's registered forge
@@ -61,7 +62,7 @@
 #   base_branch= in state/<id>.meta, which a relaunch reuses and later review and
 #   cleanup read; it is refused on secondmates and relaunches, and without it
 #   nothing changes.
-#   Ship/scout/pilot launches always put fm-dod-lib.sh's current worker role scope
+#   Ship/scout/pilot/tutor launches always put fm-dod-lib.sh's current worker role scope
 #   first in the private launch-brief overlay, including the exact task-owned
 #   steering inbox. This never rewrites a project's instruction files or a
 #   secondmate's charter.
@@ -257,9 +258,9 @@
 #   either capacity.
 #   With no harness arg, a crewmate/scout spawn resolves the CREW harness only when
 #   config/crew-dispatch.json is absent. When that file exists, crewmate, scout,
-#   and pilot spawns require an explicit harness so firstmate cannot silently skip
+#   pilot, and tutor spawns require an explicit harness so firstmate cannot silently skip
 #   dispatch profile consultation. They also require --model (and --effort) when
-#   every profile the file declares for that harness sets it, and a pilot always
+#   every profile the file declares for that harness sets it, and a pilot or tutor always
 #   requires both, so a native default never stands in for a routed tuple; the
 #   check is presence only, so an explicit per-task override still wins, and
 #   relaunches and raw launch commands are exempt. A --secondmate spawn is exempt and resolves the SECONDMATE
@@ -353,8 +354,13 @@
 #   exactly as a scout does. Without config/crew-dispatch.json and with no harness
 #   argument it launches on claude - the harness Matt Pocock's skills run on - rather
 #   than the crew harness; with that file it takes the dispatch backstop above, like
-#   any routed worker, and the approach invocation still requires claude. Batch dispatch refuses --pilot, because
-#   a pilot is one conversation with the captain. --secondmate records kind=secondmate and launches in a
+#   any routed worker, and the approach invocation still requires claude. --tutor records
+#   kind=tutor (the interactive Socratic tutoring session the captain talks to directly,
+#   scaffolded by bin/fm-brief.sh --tutor and governed by the tutor-sessions skill): it
+#   is handled exactly like a pilot except that it needs no approach invocation, so with
+#   no harness argument it launches on the crew harness like a scout and it may run on any
+#   verified harness; its brief must carry the tutor contract line. Batch dispatch refuses --pilot and --tutor, because
+#   each is one conversation with the captain. --secondmate records kind=secondmate and launches in a
 #   provisioned firstmate home; the default is kind=ship.
 #   Before a secondmate launch, the home is fast-forwarded to the primary's
 #   default-branch commit when safe: directly for a local home, or through the
@@ -762,9 +768,9 @@
 # keeps no data/backlog.md. A configured non-markdown adapter remains
 # active without a markdown file; any active automatic backend without
 # compatible tasks-axi refuses before creating lifecycle state.
-# On success prints: spawned <id> harness=<name> kind=<ship|scout|pilot|secondmate> [mode=<mode> yolo=<on|off>] window=<backend-target> worktree=<path>
+# On success prints: spawned <id> harness=<name> kind=<ship|scout|pilot|tutor|secondmate> [mode=<mode> yolo=<on|off>] window=<backend-target> worktree=<path>
 # A ship task records the explicit mode/yolo it was passed; a secondmate spawn records
-# mode=secondmate, yolo=off, home=, and projects=; a scout or pilot records neither, and both the
+# mode=secondmate, yolo=off, home=, and projects=; a scout, pilot, or tutor records neither, and both the
 # success line and state/<id>.meta omit them.
 # Every fresh spawn or relaunch records a new spawn_gen= incarnation token so durable
 # consumers can distinguish a replacement worker that reuses the same task id.
@@ -1133,6 +1139,10 @@ for a in "$@"; do
     KIND=pilot
     KIND_SET=1
     ;;
+  --tutor)
+    KIND=tutor
+    KIND_SET=1
+    ;;
   --secondmate)
     KIND=secondmate
     KIND_SET=1
@@ -1286,7 +1296,7 @@ if [ "$RELAUNCH" -eq 1 ]; then
     exit 1
   }
   [ "$KIND_SET" -eq 0 ] || {
-    echo "error: --relaunch reuses the task's recorded kind; --scout/--pilot/--secondmate cannot override it" >&2
+    echo "error: --relaunch reuses the task's recorded kind; --scout/--pilot/--tutor/--secondmate cannot override it" >&2
     exit 1
   }
   [ "$MODE_SET" -eq 0 ] || {
@@ -1354,23 +1364,23 @@ else
     fi
   else
     [ "$MODE_SET" -eq 0 ] || {
-      echo "error: --mode applies only to ship spawns; a scout delivers a report, a pilot delivers shaping artifacts, and a secondmate records its own fixed posture" >&2
+      echo "error: --mode applies only to ship spawns; a scout delivers a report, a pilot or tutor delivers session artifacts, and a secondmate records its own fixed posture" >&2
       exit 1
     }
     [ "$YOLO_SET" -eq 0 ] || {
-      echo "error: --yolo applies only to ship spawns; a scout delivers a report, a pilot delivers shaping artifacts, and a secondmate records its own fixed posture" >&2
+      echo "error: --yolo applies only to ship spawns; a scout delivers a report, a pilot or tutor delivers session artifacts, and a secondmate records its own fixed posture" >&2
       exit 1
     }
     [ "$BRANCH_PREFIX_SET" -eq 0 ] || {
-      echo "error: --branch-prefix applies only to ship spawns; a scout or pilot makes no branch and a secondmate records no ship branch" >&2
+      echo "error: --branch-prefix applies only to ship spawns; a scout, pilot, or tutor makes no branch and a secondmate records no ship branch" >&2
       exit 1
     }
     [ "$KIND" != secondmate ] || [ "$BASE_BRANCH_SET" -eq 0 ] || {
-      echo "error: --base-branch applies only to ship, scout, and pilot spawns; a secondmate charter has no task base" >&2
+      echo "error: --base-branch applies only to ship, scout, pilot, and tutor spawns; a secondmate charter has no task base" >&2
       exit 1
     }
     [ "$UPSTREAM_CONSENT_SET" -eq 0 ] || {
-      echo "error: --upstream-consent applies only to ship spawns; a scout or pilot publishes nothing and a secondmate records no delivery contract" >&2
+      echo "error: --upstream-consent applies only to ship spawns; a scout, pilot, or tutor publishes nothing and a secondmate records no delivery contract" >&2
       exit 1
     }
   fi
@@ -2231,8 +2241,8 @@ if [ "${#POS[@]}" -gt 0 ] && [ "${POS[0]}" != "$idpart" ] && case "$idpart" in *
       rc=2
       continue
     fi
-    if [ "$KIND" = pilot ]; then
-      echo "error: batch dispatch does not support --pilot; a pilot is one conversation with the captain, so spawn each pilot explicitly" >&2
+    if [ "$KIND" = pilot ] || [ "$KIND" = tutor ]; then
+      echo "error: batch dispatch does not support --$KIND; a $KIND is one conversation with the captain, so spawn each $KIND explicitly" >&2
       rc=2
       continue
     fi
@@ -3347,7 +3357,7 @@ dispatch_required_axes() { # <harness> <kind>: prints the axes this launch must 
     | map(select(type == "object" and .harness == $h)) as $mine
     | ["model", "effort"][]
     | . as $axis
-    | select($kind == "pilot" or (($mine | length) > 0 and ($mine | all(has($axis)))))
+    | select($kind == "pilot" or $kind == "tutor" or (($mine | length) > 0 and ($mine | all(has($axis)))))
   ' "$CONFIG/crew-dispatch.json"
 }
 if [ "$RELAUNCH" -eq 0 ] && [ "$RAW_LAUNCH" -eq 0 ] && [ "$KIND" != secondmate ] \
@@ -3368,8 +3378,8 @@ if [ "$RELAUNCH" -eq 0 ] && [ "$RAW_LAUNCH" -eq 0 ] && [ "$KIND" != secondmate ]
     esac
   done
   if [ -n "$missing_axes" ]; then
-    if [ "$KIND" = pilot ]; then
-      echo "error: config/crew-dispatch.json is active - a routed pilot needs an explicit${missing_axes} resolved from the dispatch rules, so a native default never stands in for the pilot's routed model and effort." >&2
+    if [ "$KIND" = pilot ] || [ "$KIND" = tutor ]; then
+      echo "error: config/crew-dispatch.json is active - a routed $KIND needs an explicit${missing_axes} resolved from the dispatch rules, so a native default never stands in for the $KIND's routed model and effort." >&2
     else
       echo "error: config/crew-dispatch.json is active and every $HARNESS profile it declares sets $missing_names - pass the resolved${missing_axes} so a native default never stands in for the routed profile." >&2
     fi
@@ -4424,7 +4434,7 @@ fi
   echo "error: task $ID has no brief at inaccessible data path $BRIEF" >&2
   exit 1
 }
-if [ "$KIND" = ship ] || [ "$KIND" = scout ] || [ "$KIND" = pilot ]; then
+if [ "$KIND" = ship ] || [ "$KIND" = scout ] || [ "$KIND" = pilot ] || [ "$KIND" = tutor ]; then
   HERDR_LIFECYCLE_BRIEF_GUARD=$(fm_config_source_present "$CONFIG/herdr-lifecycle-spawn-guard") || exit 1
   if [ "$HERDR_LIFECYCLE_BRIEF_GUARD" = 1 ]; then
     HERDR_LIFECYCLE_COMMAND=$(perl -ne '
@@ -4438,6 +4448,10 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ] || [ "$KIND" = pilot ]; then
   if [ "$KIND" = pilot ]; then
     PILOT_APPROACH=$(sed -n 's/^Pilot approach: //p' "$BRIEF")
     fm_pilot_validate "$PILOT_APPROACH" "$HARNESS" "$RAW_LAUNCH" "$BACKEND" || exit 1
+  fi
+  if [ "$KIND" = tutor ] && ! fm_brief_has_kind_contract "$BRIEF" tutor; then
+    echo "error: $BRIEF is not a tutor brief; scaffold it with bin/fm-brief.sh --tutor" >&2
+    exit 1
   fi
   if fm_brief_task_placeholders_present "$BRIEF"; then
     echo "error: $BRIEF still contains {TASK} or {FIRSTMATE_SPEC}; fill ## Captain's intent and ## Firstmate spec before spawn" >&2
@@ -7385,7 +7399,7 @@ if [ "$KIND" = secondmate ]; then
   MODE=secondmate
   YOLO=off
   : "${SECONDMATE_PROJECTS:=}"
-elif [ "$KIND" = scout ] || [ "$KIND" = pilot ]; then
+elif [ "$KIND" = scout ] || [ "$KIND" = pilot ] || [ "$KIND" = tutor ]; then
   MODE=
   YOLO=
 fi
@@ -7858,7 +7872,7 @@ if [ "$KIND" = secondmate ]; then
   # injected carrier and this on/off snapshot are guaranteed to agree.
   LAUNCH="FM_ROOT_OVERRIDE= FM_STATE_OVERRIDE= FM_DATA_OVERRIDE= FM_PROJECTS_OVERRIDE= FM_CONFIG_OVERRIDE= FM_PUBLIC_FOLLOWUP_PRIMARY_HOME=$sq_primary_home FM_HOME=$sq_home FM_TRACE_CONTEXT=$SPAWN_TRACE_EFFECTIVE FM_SUPERVISION_MODEL=$supervision_model $LAUNCH"
 else
-  # A ship, scout, or pilot works for the active home itself.
+  # A ship, scout, pilot, or tutor works for the active home itself.
   LAUNCH="export FM_HOME=$(shell_quote "$FM_HOME"); $LAUNCH"
 fi
 # Implement the launch-delivery contract in this script's header. The full
@@ -8014,7 +8028,7 @@ if [ "$BACKEND" = t3code ]; then
   if [ "$LAVISH_AXI_HOST_CONFIG_PRESENT" = 1 ]; then
     T3CODE_ENV+=("LAVISH_AXI_HOST=$LAVISH_AXI_HOST")
   fi
-  if [ "$KIND" = ship ] || [ "$KIND" = scout ] || [ "$KIND" = pilot ]; then
+  if [ "$KIND" = ship ] || [ "$KIND" = scout ] || [ "$KIND" = pilot ] || [ "$KIND" = tutor ]; then
     T3CODE_ENV+=("FM_TASK_ID=$ID" "FM_HOME=$FM_HOME")
   fi
   if [ -n "$SPAWN_TRACEPARENT" ] && spawn_record_traceparent; then
@@ -8054,7 +8068,7 @@ fi
 # ones assigned an isolated worktree; a secondmate runs its own home instead.
 # The id reached a validated bare-slug charset above, so it carries no shell
 # syntax of its own.
-if [ "$KIND" = ship ] || [ "$KIND" = scout ] || [ "$KIND" = pilot ]; then
+if [ "$KIND" = ship ] || [ "$KIND" = scout ] || [ "$KIND" = pilot ] || [ "$KIND" = tutor ]; then
   spawn_send_text_line "$T" "export FM_TASK_ID=$ID"
 fi
 # Send through the exact pane channel that already ships GOTMPDIR, so every pane

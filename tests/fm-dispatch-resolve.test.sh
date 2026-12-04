@@ -1599,6 +1599,13 @@ assert_contains "$sent" $'Brief kind: pilot (interactive shaping session)\n\n## 
 assert_not_contains "$sent" 'This is a PILOT task' "the pilot contract line itself is not sent"
 assert_not_contains "$sent" 'Pilot approach' "the pilot approach line is not sent"
 
+{ cat "$SCAFFOLD_BRIEF"; printf '%s\n' 'This is a TUTOR task: an interactive Socratic tutoring session with the captain, not a delivery.'; } > "$KIND_BRIEF"
+reset_log
+TYPESAFE_API_KEY=$KEY run code out err "$KIND_BRIEF"
+sent=$(jq -r .state.task.brief "$LOG/body")
+assert_contains "$sent" $'Brief kind: tutor (interactive Socratic tutoring session)\n\n## Captain\'s intent' "a tutor brief's contract line names its kind"
+assert_not_contains "$sent" 'This is a TUTOR task' "the tutor contract line itself is not sent"
+
 # A ship that builds pilot tooling talks about pilots in its task text but has
 # no pilot contract line, so it must not be tagged as a pilot session.
 SHIP_PILOT_BRIEF="$TMP_ROOT/ship-pilot-brief.md"
@@ -1612,7 +1619,7 @@ assert_not_contains "$sent" 'Brief kind:' "a ship that implements pilot tooling 
 reset_log
 TYPESAFE_API_KEY=$KEY run code out err "$BRIEF"
 assert_equals "$(cat "$BRIEF")" "$(jq -r .state.task.brief "$LOG/body")" "a brief with neither heading is sent whole"
-pass "only the brief's task sections and scout or pilot tag reach the model, with a whole-brief fallback"
+pass "only the brief's task sections and scout, pilot, or tutor tag reach the model, with a whole-brief fallback"
 
 # --- escalate: captain approval ------------------------------------------------
 reset_log

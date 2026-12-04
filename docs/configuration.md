@@ -1600,7 +1600,7 @@ An explicit `--model` or `--effort` overrides the matching token from `config/se
 An explicit harness also bypasses reading the pin file during spawn or control-plane relaunch, so malformed unused pin configuration cannot block that override. A relaunch supplying explicit `--harness`, `--model`, and `--effort` therefore does not read this configuration.
 
 Remote secondmate routes accept verified harness adapters only and reject raw launch commands.
-When `config/crew-dispatch.json` exists, crewmate, scout, and pilot spawns require an explicit resolved harness instead of automatically falling back to `config/crew-harness`.
+When `config/crew-dispatch.json` exists, crewmate, scout, pilot, and tutor spawns require an explicit resolved harness instead of automatically falling back to `config/crew-harness`.
 Such a spawn also refuses until `bin/fm-dispatch-resolve.sh data/<id>/brief.md` has written that task's record, `data/<id>/dispatch-resolution.json`.
 Both paths are under `FM_DATA_OVERRIDE` instead of `data/` when it is set.
 When the record is `clear`, the spawn must match its harness, and its model and effort where the record sets them, with no raw launch command, unless `--dispatch-override <reason>` records a task override in `state/<id>.meta` as `dispatch_override=<reason>`.
@@ -1953,13 +1953,13 @@ Snapshots and their metadata live under `<home>/.lavish/snapshots/`; `bin/fm-lav
 
 ## Home brief include (config/brief-include.md)
 
-The optional local, gitignored `config/brief-include.md` adds standing worker instructions to every ship, scout, and pilot brief.
+The optional local, gitignored `config/brief-include.md` adds standing worker instructions to every ship, scout, pilot, and tutor brief.
 This keeps private brief content out of tracked files.
 When the file exists, `bin/fm-brief.sh` appends its text verbatim as the scaffold's last section, `# Home brief additions`, which defers to every other section of the brief, including the ship contract a later scout promotion appends below it.
 
 An absent or blank file changes nothing, while a present path that is not a readable regular file, or text carrying its own `Delivery contract: mode=` line, stops the scaffold before anything is written.
 The text is static and never executed or expanded; secondmate charters never take it, and the file is local to each home rather than part of secondmate inherited configuration.
-A pilot brief takes it too, so its engineering guidance applies, but the pilot's own `# Talking to the captain` section, which precedes it, supersedes any rule there that a worker never addresses the captain.
+A pilot or tutor brief takes it too, so its engineering guidance applies, but that brief's own `# Talking to the captain` section, which precedes it, supersedes any rule there that a worker never addresses the captain.
 
 `bin/fm-brief.sh`'s header owns the placement rule and its safety argument.
 
@@ -1976,13 +1976,13 @@ The text is static and never executed or expanded, and an edit takes effect when
 
 ## Herdr lifecycle spawn guard (config/herdr-lifecycle-spawn-guard)
 
-The optional local, gitignored `config/herdr-lifecycle-spawn-guard` presence flag opts this home into refusing, at spawn, a ship, scout, or pilot brief that drives Herdr lifecycle without the Herdr isolation contract.
+The optional local, gitignored `config/herdr-lifecycle-spawn-guard` presence flag opts this home into refusing, at spawn, a ship, scout, pilot, or tutor brief that drives Herdr lifecycle without the Herdr isolation contract.
 Create it with `touch "$FM_HOME/config/herdr-lifecycle-spawn-guard"`; remove it to launch such briefs again.
 It is off by default: without the flag, `bin/fm-spawn.sh` launches the brief as before, and only the unguarded scaffold's own `# Herdr lifecycle declaration - NOT ENABLED` gate text asks the author to regenerate it.
 With the flag present, a brief that names `bin/fm-herdr-lab.sh`, or a `herdr session` or `herdr server` command with the verb `start`, `stop`, `delete`, `restart`, `reload-config`, or `live-handoff`, must carry the `# Herdr isolation - HARD SAFETY CONTRACT` section that `bin/fm-brief.sh --herdr-lab` emits.
 The refusal names the first matching command, so the author can tell a brief that truly drives Herdr lifecycle from one that only quotes a verb incidentally, and points at `bin/fm-brief.sh --herdr-lab` as the remedy.
 A refused spawn writes no task record, so the brief can be regenerated and the spawn repeated.
-The flag is read only for ship, scout, and pilot spawns, secondmate charters never take it, and it is not inherited by secondmate homes.
+The flag is read only for ship, scout, pilot, and tutor spawns, secondmate charters never take it, and it is not inherited by secondmate homes.
 [`herdr-backend.md`](herdr-backend.md) owns the lab isolation contract itself; `bin/fm-spawn.sh`'s header owns the exact matching rule.
 
 ## Worker launch environment (config/launch-env-allowlist)
@@ -2116,14 +2116,14 @@ Firstmate cannot see which part of a worker's life uses the resource, so the num
 
 ## Crew dispatch profiles (config/crew-dispatch.json)
 
-`config/crew-dispatch.json` is an optional local, gitignored file containing natural-language rules that firstmate reads before dispatching a crewmate, scout, or pilot.
+`config/crew-dispatch.json` is an optional local, gitignored file containing natural-language rules that firstmate reads before dispatching a crewmate, scout, pilot, or tutor.
 Firstmate chooses the best matching rule with judgment; shell scripts do not match the natural-language rules.
 Firstmate resolves the rule's profile object or array under `AGENTS.md` section 4 and `quota-array-dispatch`, then passes only concrete `--harness`, `--model`, and `--effort` flags to `fm-spawn.sh`.
 
 **Spawn requirements**
 
-- When the file exists, `fm-spawn.sh` enforces that contract by refusing crewmate, scout, and pilot spawns that lack an explicit harness (`--harness`, a positional adapter, or a raw launch command).
-- It also refuses, before any copy, endpoint, or record exists, a launch missing `--model` or `--effort` when every profile the file declares for that harness sets that axis, and a pilot missing either, so a native default never stands in for a routed profile.
+- When the file exists, `fm-spawn.sh` enforces that contract by refusing crewmate, scout, pilot, and tutor spawns that lack an explicit harness (`--harness`, a positional adapter, or a raw launch command).
+- It also refuses, before any copy, endpoint, or record exists, a launch missing `--model` or `--effort` when every profile the file declares for that harness sets that axis, and a pilot or tutor missing either, so a native default never stands in for a routed profile.
   The check is presence only, so an explicit per-task override of the model or effort still wins; a raw launch command and a relaunch, which keeps the recorded profile unless one is named, are exempt.
 - Batch spawns satisfy the same requirement with a shared `--harness`.
 - Secondmate spawns are exempt and resolve through `config/secondmate-harness` using the registered mate's id; see [Choose the secondmate harness](#choose-the-secondmate-harness) for pin precedence and legacy parsing.
@@ -2253,7 +2253,7 @@ See [`docs/examples/crew-dispatch.json`](examples/crew-dispatch.json) for a star
   An OpenRouter key or OpenRouter declaration alone does not enable these bootstrap checks; the resolver validates those declarations itself before any request.
   Without a typesafe key or a declared typesafe source, bootstrap retains its pre-existing verified-harness baseline.
 - Missing `jq` is reported through the normal `MISSING: jq` install-consent flow.
-- While the file remains present, no crewmate, scout, or pilot spawn may proceed without an explicit resolved harness; malformed configuration must be reported and corrected rather than selected around.
+- While the file remains present, no crewmate, scout, pilot, or tutor spawn may proceed without an explicit resolved harness; malformed configuration must be reported and corrected rather than selected around.
 
 **Inheritance**
 
@@ -2261,7 +2261,7 @@ Secondmate homes inherit this file from the primary, so a secondmate's own crewm
 
 ## Typed dispatch resolution (.env FM_DISPATCH_PROVIDER, FM_DISPATCH_MODEL)
 
-`bin/fm-dispatch-resolve.sh` resolves one concrete crewmate, scout, or pilot profile from a written brief through typesafe.ai, OpenRouter, any System One-compatible host, or OpenAI, so the rule match that firstmate otherwise reasons out in its own context becomes one short tool turn.
+`bin/fm-dispatch-resolve.sh` resolves one concrete crewmate, scout, pilot, or tutor profile from a written brief through typesafe.ai, OpenRouter, any System One-compatible host, or OpenAI, so the rule match that firstmate otherwise reasons out in its own context becomes one short tool turn.
 `FM_DISPATCH_PROVIDER` selects `typesafe`, `openrouter`, `systemone`, or `openai`, and `FM_DISPATCH_MODEL` selects the model.
 Each setting comes from the calling environment or the home's gitignored `.env` through `bin/fm-env-lib.sh`; a non-empty environment value wins.
 OpenRouter, `systemone`, and OpenAI each require their explicit `FM_DISPATCH_PROVIDER` value and a non-empty `FM_DISPATCH_MODEL`; an omitted model is an actionable configuration error, and the presence of a provider's key never selects that provider by itself.
@@ -2300,7 +2300,7 @@ For OpenAI's Decisions API the resolver rewrites that request into OpenAI's shap
 Every provider then uses the same response validation and post-model gates.
 The task-specific text is the brief's `## Captain's intent` and `## Firstmate spec` sections under `# Task` that `bin/fm-brief.sh` scaffolds, read by the same parser that feeds `fm-spawn.sh` validation and the no-mistakes `--intent` contract; a brief with neither section is sent whole.
 
-When the sections are sent from a scout or pilot brief, the line `Brief kind: scout (report only)` or `Brief kind: pilot (interactive shaping session)` comes first, taken from that scaffold's contract line, so a pilot rule can tell the session apart from a ship that merely implements pilot tooling; ship briefs and briefs sent whole get no kind line.
+When the sections are sent from a scout, pilot, or tutor brief, the line `Brief kind: scout (report only)`, `Brief kind: pilot (interactive shaping session)`, or `Brief kind: tutor (interactive Socratic tutoring session)` comes first, taken from that scaffold's contract line, so a pilot or tutor rule can tell the session apart from a ship that merely implements its tooling; ship briefs and briefs sent whole get no kind line.
 A ship brief's delivery mode is deliberately not sent, because in live runs naming it pushed a routine ship brief toward the hardest tier (see [the verification record](verification/dispatch-resolve.md)).
 
 The scaffold's standard setup, rules, and definition-of-done text is the same in every brief, so leaving it out keeps its safety language from reading as a signal about the task.

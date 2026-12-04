@@ -211,10 +211,10 @@
 #      proven historical head, or kind=scout): fall back to the recorded
 #      backend's pane busy state, then the resolved status declaration
 #      when its verb maps to a recognized run-state. Decision-only events such as
-#      `resolved` never become current state or detail. A live idle kind=pilot,
-#      an interactive shaping session resting at its prompt for the captain,
+#      `resolved` never become current state or detail. A live idle kind=pilot
+#      or kind=tutor, an interactive session resting at its prompt for the captain,
 #      reports paused with that detail unless its own done/failed/blocked line
-#      says otherwise; a dead or unreadable pilot endpoint reads as in step 5.
+#      says otherwise; a dead or unreadable such endpoint reads as in step 5.
 #   5. Missing meta or torn-down worktree: report unknown · none. If no run is
 #      attributed to this crew, a dead endpoint also reports unknown · none rather
 #      than trusting a stale status log. On tmux, herdr, and rex, which own a
@@ -1618,16 +1618,16 @@ if [ "$KIND" != secondmate ]; then
   esac
 fi
 
-# A pilot is an interactive shaping session whose resting state is an idle
-# prompt waiting on the captain, so a live idle pilot is a declared-wait-like
+# A pilot or tutor is an interactive session whose resting state is an idle
+# prompt waiting on the captain, so a live idle one is a declared-wait-like
 # paused, never a stale or stuck crew; the watcher's stale loop and turn-end
 # triage read this verdict. Only the dead and unreadable endpoints above, which
-# never reach here, read otherwise, so a crashed or exited pilot still reports
-# unknown. A pilot's own terminal or blocker line wins over the idle default.
-if [ "$KIND" = pilot ]; then
+# never reach here, read otherwise, so a crashed or exited one still reports
+# unknown. Its own terminal or blocker line wins over the idle default.
+if fm_kind_is_interactive "$KIND"; then
   case "$LOG_VERB" in
     done|failed|blocked|needs-decision) ;;
-    *) emit paused pane "interactive pilot idle at its prompt, waiting on the captain (healthy)" ;;
+    *) emit paused pane "interactive $KIND idle at its prompt, waiting on the captain (healthy)" ;;
   esac
 fi
 

@@ -753,6 +753,34 @@ test_pilot_role_replaces_the_crewmate_identity() {
   pass "worker role: a pilot replaces the crewmate identity and keeps the inbox, isolation, and skill fallback"
 }
 
+# A tutor is the other worker the captain talks to, so its launch role also
+# replaces the crewmate identity while keeping the same inbox, isolation
+# boundary, and skill fallback.
+test_tutor_role_replaces_the_crewmate_identity() {
+  local role_file path
+  role_file="$TMP_ROOT/tutor-role.txt"
+  path="$ROOT/.agents/skills/firstmate-coding-guidelines/SKILL.md"
+  fm_brief_worker_role "$TMP_ROOT/state" tutoring-4751 "$ROOT" tutor >"$role_file"
+  assert_grep "You are a tutor: an interactive Socratic tutor launched by firstmate" "$role_file" \
+    "tutor role did not name the tutor identity"
+  assert_grep "including any rule that a worker never addresses the captain" "$role_file" \
+    "tutor role did not supersede the never-address-the-captain rule"
+  assert_grep "The captain talks to you in this terminal, only for the tutoring session" "$role_file" \
+    "tutor role did not say the captain talks to it"
+  assert_grep "never change the project, never push, never open a PR, and never dispatch" "$role_file" \
+    "tutor role did not forbid changing the project and dispatching"
+  assert_no_grep "You are a crewmate" "$role_file" "tutor role carried the crewmate identity"
+  assert_no_grep "You are a pilot" "$role_file" "tutor role carried the pilot identity"
+  assert_no_grep "or address the captain" "$role_file" "tutor role still forbade addressing the captain"
+  assert_grep "Your steering inbox is \`$TMP_ROOT/state/tutoring-4751.inbox\`" "$role_file" \
+    "tutor role did not name its task-owned steering inbox"
+  assert_grep "Never inspect or change any other home's endpoint namespace" "$role_file" \
+    "tutor role dropped the endpoint-namespace isolation"
+  assert_grep "If the \`firstmate-coding-guidelines\` skill name does not resolve in this session, read \`$path\` instead." "$role_file" \
+    "tutor role dropped the skill-file fallback"
+  pass "worker role: a tutor replaces the crewmate identity and keeps the inbox, isolation, and skill fallback"
+}
+
 # forge=external: a review tool uploads its own snapshot, so nothing is pushed.
 # The fixtures name an invented tool and an RFC 6761 reserved host only.
 EXT_CFG="$TMP_ROOT/external-config"
@@ -864,5 +892,6 @@ test_external_review_done_with_backup_needs_the_copy
 
 test_worker_role_names_skill_and_fallback_file
 test_pilot_role_replaces_the_crewmate_identity
+test_tutor_role_replaces_the_crewmate_identity
 
 echo "all fm-dod-lib tests passed"

@@ -30,7 +30,7 @@
 #   (g) no run + semantic idle falls to the status-log verb       -> status-log
 #   (h) dead pane: no run -> unknown/none; with a run -> run-step (not the shell)
 #   (i) kind=scout skips the run lookup                           -> pane/status-log
-#   (i2) kind=pilot idle at its prompt is a healthy wait          -> paused/pane
+#   (i2) kind=pilot/tutor idle at its prompt is a healthy wait    -> paused/pane
 #   (j) torn-down worktree / missing meta                         -> unknown/none
 #   (k) crew_is_provably_working end-to-end over the REAL helper (not a canned
 #       fake fm-crew-state.sh verdict): cross-branch attribution via the runs
@@ -3441,48 +3441,49 @@ test_scout_skips_run_lookup() {
   pass "scout skips the run lookup"
 }
 
-# (n) kind=pilot: an interactive shaping session whose resting state is an idle
-# prompt waiting on the captain. A live idle pilot is paused, never unknown or
-# stuck; a busy pilot is working; its own done line wins over the idle default; a
-# gone endpoint still reads unknown so a crashed or exited pilot is reported.
-test_pilot_idle_prompt_is_a_healthy_wait() {
+# (n) kind=pilot or kind=tutor: an interactive session whose resting state is an
+# idle prompt waiting on the captain. A live idle one is paused, never unknown or
+# stuck; a busy one is working; its own done line wins over the idle default; a
+# gone endpoint still reads unknown so a crashed or exited one is reported.
+test_interactive_idle_prompt_is_a_healthy_wait() {  # <pilot|tutor>
+  local kind=$1
   reset_fakes
-  local d out; d=$(new_case pilot-idle)
-  make_repo_on_branch "$d/wt" fm/pilot-p
+  local d out id=$kind-p; d=$(new_case "$kind-idle")
+  make_repo_on_branch "$d/wt" "fm/$id"
   make_fakebin "$d" >/dev/null
-  fm_write_meta "$d/state/pilot-p.meta" "window=fm:fm-pilot-p" "worktree=$d/wt" "kind=pilot" \
+  fm_write_meta "$d/state/$id.meta" "window=fm:fm-$id" "worktree=$d/wt" "kind=$kind" \
     "harness=claude"
   FM_FAKE_AXI_STATUS=""
   FM_FAKE_RUNS_LIST=""
-  arm_idle_record "$d/state" pilot-p
-  out=$(run_crew_state "$d" pilot-p)
-  assert_contains "$out" "state: paused" "an idle pilot at its prompt reads as a healthy wait"
-  assert_contains "$out" "source: pane" "an idle pilot reads from its semantic busy state"
-  assert_contains "$out" "waiting on the captain" "an idle pilot did not say it is waiting on the captain"
-  # An unrelated working line must not turn the idle pilot into a working crew.
-  printf 'working: orienting\n' > "$d/state/pilot-p.status"
-  out=$(run_crew_state "$d" pilot-p)
-  assert_contains "$out" "state: paused" "a stale working line must not override an idle pilot"
+  arm_idle_record "$d/state" "$id"
+  out=$(run_crew_state "$d" "$id")
+  assert_contains "$out" "state: paused" "an idle $kind at its prompt reads as a healthy wait"
+  assert_contains "$out" "source: pane" "an idle $kind reads from its semantic busy state"
+  assert_contains "$out" "interactive $kind idle at its prompt, waiting on the captain" "an idle $kind did not say it is waiting on the captain"
+  # An unrelated working line must not turn the idle session into a working crew.
+  printf 'working: orienting\n' > "$d/state/$id.status"
+  out=$(run_crew_state "$d" "$id")
+  assert_contains "$out" "state: paused" "a stale working line must not override an idle $kind"
   # Its own terminal line wins once the session is over.
-  printf 'done: artifacts under data/pilot-p/\n' > "$d/state/pilot-p.status"
-  out=$(run_crew_state "$d" pilot-p)
-  assert_contains "$out" "state: done" "a pilot's own done line wins over the idle default"
-  # A busy pilot is working, from the semantic source.
-  local gen; gen=$("$ROOT/bin/fm-busy-event.sh" arm "$d/state" pilot-p)
-  "$ROOT/bin/fm-busy-event.sh" apply "$d/state" pilot-p busy --gen "$gen" \
+  printf 'done: artifacts under data/%s/\n' "$id" > "$d/state/$id.status"
+  out=$(run_crew_state "$d" "$id")
+  assert_contains "$out" "state: done" "a $kind's own done line wins over the idle default"
+  # A busy session is working, from the semantic source.
+  local gen; gen=$("$ROOT/bin/fm-busy-event.sh" arm "$d/state" "$id")
+  "$ROOT/bin/fm-busy-event.sh" apply "$d/state" "$id" busy --gen "$gen" \
     --source claude-hook --event user-prompt-submit
   FM_FAKE_BUSY=1
-  rm -f "$d/state/pilot-p.status"
-  out=$(run_crew_state "$d" pilot-p)
-  assert_contains "$out" "state: working" "a busy pilot reads as working"
+  rm -f "$d/state/$id.status"
+  out=$(run_crew_state "$d" "$id")
+  assert_contains "$out" "state: working" "a busy $kind reads as working"
   # A gone endpoint is still reported, never read as a healthy wait.
   FM_FAKE_BUSY=0
   FM_FAKE_TMUX_WINDOW_GONE=1
-  out=$(run_crew_state "$d" pilot-p)
-  assert_contains "$out" "state: unknown" "a gone pilot endpoint is not a healthy wait"
-  assert_contains "$out" "backend target gone" "a gone pilot endpoint did not report the dead endpoint"
-  assert_not_contains "$out" "state: paused" "a gone pilot endpoint read as a healthy wait"
-  pass "a live idle pilot is a healthy wait while a gone one is still reported"
+  out=$(run_crew_state "$d" "$id")
+  assert_contains "$out" "state: unknown" "a gone $kind endpoint is not a healthy wait"
+  assert_contains "$out" "backend target gone" "a gone $kind endpoint did not report the dead endpoint"
+  assert_not_contains "$out" "state: paused" "a gone $kind endpoint read as a healthy wait"
+  pass "a live idle $kind is a healthy wait while a gone one is still reported"
 }
 
 # (j) torn-down worktree and missing meta are graceful (unknown/none, exit 0)
@@ -6897,7 +6898,8 @@ test_dead_window_still_reports_terminal_run_step
 test_dead_window_still_reports_active_run_step
 test_no_timeout_uses_perl_bound
 test_scout_skips_run_lookup
-test_pilot_idle_prompt_is_a_healthy_wait
+test_interactive_idle_prompt_is_a_healthy_wait pilot
+test_interactive_idle_prompt_is_a_healthy_wait tutor
 test_torn_down_worktree
 test_remote_alive_with_log_uses_status_log
 test_remote_alive_idle_is_healthy_not_gone

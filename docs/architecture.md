@@ -369,12 +369,18 @@ The refusal library's header owns the gate detection, lab-home exception, test-h
 Ship tasks change projects and ship by project mode (`no-mistakes`, `direct-PR`, or `local-only`); scout tasks leave standalone investigation reports at `data/<id>/report.md` and never push.
 The intake and authority contract in `AGENTS.md` owns when separate scout research is warranted.
 
-Pilot tasks are interactive shaping sessions: the one worker kind the captain talks to directly, in its own terminal, so the interview does not run in the first mate's context.
+Pilot tasks are interactive shaping sessions: one of the two worker kinds the captain talks to directly, in its own terminal, so the interview does not run in the first mate's context.
 A pilot isolates and takes the backlog gate exactly as a scout does, with a scratch worktree for reading and throwaway prototypes, and runs on claude because Matt Pocock's skills are a Claude plugin; without dispatch profiles it defaults to claude, and with them it is routed like any worker and must carry its explicit model and effort.
 It never changes the project, pushes, or dispatches; its durable outputs are a spec, a wayfinder map, decisions, glossary terms, and proposed tickets under `data/<id>/`, which firstmate files into the backlog and dispatches as ordinary workers.
 A pilot waiting at its prompt for the captain is classified as a healthy wait rather than stale, and a dead agent still surfaces.
 Teardown requires its artifacts and the captain-call completion gate.
 The [`pilot-sessions` skill](../.agents/skills/pilot-sessions/SKILL.md) owns when to launch one, which approach to choose, and how its output is filed; `bin/fm-brief.sh --pilot` and `bin/fm-spawn.sh --pilot` own the brief and the launch.
+
+Tutor tasks are the other interactive kind: a Socratic tutoring session in which the worker teaches the captain a topic by asking questions.
+A tutor shares the pilot's isolation, backlog gate, dispatch-profile requirement, healthy-idle supervision, relaunch, and teardown paths, differing in its session and outputs.
+It teaches with Jane Street's MIT-licensed `socratic-tutor` method, vendored under the skill's `references/` and read by path, so it needs no typed skill invocation and runs on any verified interactive harness.
+Its durable outputs are `progress.md` (the skill map and the evidence behind each level, which every launch resumes from), `notes.md`, and `open-questions.md` under `data/<id>/`, and teardown requires `progress.md` and the captain-call completion gate.
+The [`tutor-sessions` skill](../.agents/skills/tutor-sessions/SKILL.md) owns when to launch one and how its output is read; `bin/fm-brief.sh --tutor` and `bin/fm-spawn.sh --tutor` own the brief and the launch.
 
 ## Dispatch profiles
 
