@@ -824,7 +824,7 @@ pilot_stale_case() {  # <agent-command> -> prints nothing; leaves $PILOT_* set
   printf '1\n' > "$state/.count-$key"
   export FM_FAKE_CREW_STATE='state: unknown · source: pane · harness state unavailable (unknown missing)'
   export FM_FAKE_TMUX_WINDOW="$window" FM_FAKE_TMUX_CAPTURE="$capture_file" FM_FAKE_TMUX_CURRENT_COMMAND="$command"
-  PILOT_DIR=$dir PILOT_STATE=$state PILOT_FAKEBIN=$fakebin PILOT_OUT=$out PILOT_WINDOW=$window
+  PILOT_STATE=$state PILOT_FAKEBIN=$fakebin PILOT_OUT=$out PILOT_WINDOW=$window
 }
 
 test_pilot_idle_pane_is_not_stale_but_a_gone_agent_is() {
