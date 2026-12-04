@@ -1,0 +1,46 @@
+window=primary:fm-tutor-lab
+harness=codex
+kind=tutor
+model=gpt-6.2-sol
+effort=low
+
+$ FM_POLL=2 FM_HEARTBEAT=300 bin/fm-watch-checkpoint.sh --seconds 24
+checkpoint: no actionable wake within 24s
+exit=124
+Tutor pane %1, process codex, size 135x44
+
+$ bin/fm-control.sh tutor-lab relaunch  # deliberately missing --note
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.t/h
+error: relaunch of a tutor task requires --note (or --note-file): the replacement worker inherits the local copy but none of the conversation, so it must be told what happened
+exit=1
+Before exit: %1 codex
+
+$ bin/fm-control.sh tutor-lab exit
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.t/h
+stopped tutor-lab harness=codex backend=tmux endpoint=primary:fm-tutor-lab worktree={run-worktree}/.t/pool/.treehouse/lab-notes-94959b/1/lab-notes
+After exit: %1 bash
+
+$ bin/fm-crew-state.sh tutor-lab
+state: unknown · source: pane · harness state unavailable (unknown codex-unverified)
+
+$ fm_backend_agent_state tmux primary:fm-tutor-lab
+dead
+
+$ FM_WATCH_HANDLING_SUCCESSOR=1 FM_POLL=2 FM_HEARTBEAT=300 FM_SIGNAL_GRACE=1 bin/fm-watch-checkpoint.sh --seconds 24
+stale: primary:fm-tutor-lab
+exit=0
+
+$ bin/fm-control.sh tutor-lab relaunch --note "The captain saved this sitting before stopping. Continue from the existing progress record."
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.t/h
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.t/h
+WARNING: watcher still down (same stale episode; last beat: 25s ago, grace 300s) - full banner already printed this episode.
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+relaunched tutor-lab harness=codex from=codex model=gpt-6.2-sol effort=low backend=tmux endpoint=primary:fm-tutor-lab worktree={run-worktree}/.t/pool/.treehouse/lab-notes-94959b/1/lab-notes
+The relaunch preserved the same endpoint, worktree, scratch exercise, and saved progress bytes.
+
+Live idle tutor after relaunch
+$ FM_WATCH_HANDLING_SUCCESSOR=1 FM_POLL=2 FM_HEARTBEAT=300 FM_SIGNAL_GRACE=1 bin/fm-watch-checkpoint.sh --seconds 24
+checkpoint: no actionable wake within 24s
+exit=124
+Tutor pane %1, process codex
+The watcher consumed the completed-turn marker without producing an actionable wake.

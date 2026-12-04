@@ -1,0 +1,56 @@
+$ bin/fm-brief.sh tutor-guard-forge lab-notes --tutor --mode direct-PR
+error: --mode applies only to ship briefs; a scout delivers a report, a pilot or tutor delivers session artifacts, and a secondmate charter is not a delivery contract
+exit=1
+
+$ bin/fm-brief.sh tutor-guard-approach lab-notes --tutor --approach grill-me
+error: --approach applies only to pilot briefs
+exit=1
+
+$ bin/fm-spawn.sh tutor-guard {run-worktree}/.t/h/projects/lab-notes --tutor --mode direct-PR
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.t/h
+error: --mode applies only to ship spawns; a scout delivers a report, a pilot or tutor delivers session artifacts, and a secondmate records its own fixed posture
+exit=1
+
+$ bin/fm-spawn.sh tutor-guard {run-worktree}/.t/h/projects/lab-notes --tutor --harness hermes --backend tmux
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.t/h
+error: 'hermes' is not verified to run a tutor task
+exit=1
+
+task:
+  id: tutor-guard
+  title: Check tutor launch boundaries
+  state: queued
+  blocked: no
+  blocked_by: none
+  held: no
+  hold_reason: "-"
+  hold_kind: "-"
+  hold_until: "-"
+  kind: tutor
+  repo: "-"
+  priority: "-"
+  created: 2026-12-04
+  closed: "-"
+  deps: none
+  links: none
+  body: ""
+
+$ bin/fm-spawn.sh tutor-guard-scout <synthetic-project> --tutor --harness codex
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.t/h
+error: {run-worktree}/.t/h/data/tutor-guard-scout/brief.md is not a tutor brief; scaffold it with bin/fm-brief.sh --tutor
+exit=1
+The private tmux window list did not change. No task record was published.
+
+$ bin/fm-spawn.sh tutor-guard <synthetic-project> --tutor --harness codex --model gpt-6.2-sol --effort low --backend tmux
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.t/h
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no live watcher process holds this home lock (last beat: 28s ago).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+deferred: project lab-notes admits 1 worker(s) at once on this machine ({run-worktree}/.t/h/config/project-capacity) and 1 already hold a place (tutor-lab); task tutor-guard was not launched and its backlog item stays queued - dispatch it again once one of them records its ready PR or is cleaned up
+exit=75
+  state: queued
+  kind: tutor

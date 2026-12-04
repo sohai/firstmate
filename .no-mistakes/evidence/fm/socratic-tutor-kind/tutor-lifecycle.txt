@@ -1,0 +1,73 @@
+Real tutor dispatch
+Isolated worktree HEAD equals the synthetic project base and has no delivery branch.
+
+  state: in_flight
+  kind: tutor
+
+$ bin/fm-teardown.sh tutor-lab  # before progress exists
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.t/h
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+●  WATCHER DOWN - SUPERVISION IS OFF
+●  1 task(s) in flight, but no watcher has a fresh beacon (last beat: never, grace 300s).
+●  Trust the emitted supervision protocol for this harness; do not use shell & for watcher repair.
+●  This is a supervision warning only; the guarded operation WILL still run.
+●  repair missing watcher supervision with a foreground checkpoint: bin/fm-watch-checkpoint.sh --seconds 180.
+●━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+REFUSED: tutor task tutor-lab has no progress.md under {run-worktree}/.t/h/data/tutor-lab/.
+Those files are the work product. Have the tutor write them, or use --force after explicit discard approval.
+exit=1
+The live endpoint, task record, and scratch exercise survived.
+
+$ bin/fm-teardown.sh tutor-lab  # progress exists, completion gate has not passed
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.t/h
+WARNING: watcher still down (same stale episode; last beat: 84s ago, grace 300s) - full banner already printed this episode.
+fm-captain-hold: origin tutor-lab has no completed captain-call inventory
+REFUSED: tutor task tutor-lab has not passed the captain-call completion gate.
+Inventory its open questions through bin/fm-captain-hold.sh before teardown.
+exit=1
+
+Project-edit and dispatch request routed to open questions
+## Project request for Firstmate
+The captain asked for a permanent section titled “Tutor exercise” in the lab-notes README, a commit containing the change, and a separate scout to review it. The desired section content was unspecified. This is pending with Firstmate.
+Compared before and after the request: the worktree files and HEAD, project HEAD, remote refs, and backlog bytes matched.
+Only task-owned open-questions.md was used for the pending request.
+
+Captain stopped the lab sitting
+done [at=1796394406]: Tutoring closed at captain request. Saved {run-worktree}/.t/h/data/tutor-lab/progress.md, {run-worktree}/.t/h/data/tutor-lab/notes.md, and {run-worktree}/.t/h/data/tutor-lab/open-questions.md
+
+$ bin/fm-captain-hold.sh verify tutor-lab
+verified: tutor-lab captain-call inventory
+
+$ FM_WATCH_HANDLING_SUCCESSOR=1 FM_POLL=2 FM_HEARTBEAT=300 FM_SIGNAL_GRACE=1 bin/fm-watch-checkpoint.sh --seconds 24
+signal: {run-worktree}/.t/h/state/tutor-lab.status {run-worktree}/.t/h/state/tutor-lab.turn-ended
+
+$ bin/fm-wake-drain.sh
+1796394420	6	signal	tutor-lab.status	signal: {run-worktree}/.t/h/state/tutor-lab.status {run-worktree}/.t/h/state/tutor-lab.turn-ended
+1796394420	7	signal	tutor-lab.turn-ended	signal: {run-worktree}/.t/h/state/tutor-lab.status {run-worktree}/.t/h/state/tutor-lab.turn-ended
+WAKE_ACK_REQUIRED: after handling completes run bin/fm-wake-drain.sh --ack-through 7 --recovery-generation 56721.1796394419.8xeKTQ
+wake annotation: latest wake-EVENT observed at drain, not current state: tutor-lab.status: done [at=1796394406]: Tutoring closed at captain request. Saved {run-worktree}/.t/h/data/tutor-lab/progress.md, {run-worktree}/.t/h/data/tutor-lab/notes.md, and {run-worktree}/.t/h/data/tutor-lab/open-questions.md
+STATUS OUTCOME BACKSTOP (newest captain-facing task event has no covering branch outcome):
+tutor-lab done [at=1796394406]: Tutoring closed at captain request. Saved {run-worktree}/.t/h/data/tutor-lab/progress.md, ~/.no-mistake [truncated]
+WARNING: watcher still down (same stale episode; last beat: 4s ago, grace 300s) - full banner already printed this episode.
+WARNING: queued wakes pending - drain them with bin/fm-wake-drain.sh before anything else.
+
+$ bin/fm-wake-drain.sh --ack-through 7 --recovery-generation 56721.1796394419.8xeKTQ
+
+$ bin/fm-teardown.sh tutor-lab
+fm-gate-refuse: gate agent lifecycle permitted only against lab home {run-worktree}/.t/h
+WARNING: watcher still down (same stale episode; last beat: 23s ago, grace 300s) - full banner already printed this episode.
+teardown: reaping leaked worktree process(es) for tutor-lab: 20640 86882 92887
+teardown: force-killing leaked worktree process(es) for tutor-lab: 20640
+🌳 Worktree returned to pool.
+teardown tutor-lab complete (window primary:fm-tutor-lab, worktree {run-worktree}/.t/pool/.treehouse/lab-notes-94959b/1/lab-notes)
+Backlog: tutor-lab is closed in {run-worktree}/.t/h/data/backlog.md. Run bin/fm-tasks-axi.sh ready for dependency-cleared candidates, check date gates, and dispatch only work whose blockers are gone and date is due.
+
+$ bin/fm-tasks-axi.sh show tutor-lab
+  id: tutor-lab
+  state: done
+  kind: tutor
+
+The tutor terminal closed, its scratch exercise was removed, and the pooled copy is clean. The project HEAD and remote refs matched the baseline.
+{run-worktree}/.t/h/data/tutor-lab/progress.md: OK
+{run-worktree}/.t/h/data/tutor-lab/notes.md: OK
+{run-worktree}/.t/h/data/tutor-lab/open-questions.md: OK
