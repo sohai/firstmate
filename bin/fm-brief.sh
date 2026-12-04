@@ -17,15 +17,16 @@
 # Usage: fm-brief.sh <task-id> <repo-name> --mode <no-mistakes|direct-PR|local-only> [--branch-prefix <prefix>] [--base-branch <branch>] [--forge <none|gerrit|forgejo|external> [--shape squash]] [--pr <auto|manual>] [--herdr-lab]
 #        fm-brief.sh <task-id> <repo-name> --scout [--base-branch <branch>] [--herdr-lab]
 #        fm-brief.sh <task-id> <repo-name> --pilot --approach <grill-with-docs|grill-me|wayfinder> [--base-branch <branch>] [--herdr-lab]
+#        fm-brief.sh <task-id> <repo-name> --tutor [--base-branch <branch>] [--herdr-lab]
 #        fm-brief.sh <task-id> --secondmate {<project>...|--no-projects}
 #   --scout writes the scout contract instead: the deliverable is a report at
 #   data/<task-id>/report.md (no branch, no push, no PR) and the worktree is scratch.
 #   It offers the Lavish review loop only when `fm-bootstrap.sh lavish-compatible`
 #   confirms the legacy board-compatibility floor; otherwise it asks for a text report.
 #   --pilot writes the pilot contract: an interactive shaping session the captain
-#   holds directly with the worker in its own terminal, the one worker kind
-#   that addresses the captain (AGENTS.md section 1; the pilot-sessions skill
-#   owns when to launch one and how firstmate files its output). It requires
+#   holds directly with the worker in its own terminal (AGENTS.md section 1;
+#   the pilot-sessions skill owns when to launch one and how firstmate files
+#   its output). It requires
 #   --approach, which names the Matt Pocock skill the pilot runs and is
 #   refused elsewhere. A pilot never edits the project, pushes, opens a PR, or
 #   dispatches work; its worktree is scratch for reading and throwaway
@@ -40,6 +41,16 @@
 #   the captain, so the include's engineering guidance survives while its
 #   translation rule does not; the include's own header already defers to every
 #   other section.
+#   --tutor writes the tutor contract: an interactive Socratic tutoring session
+#   the captain holds directly with the worker in its own terminal, sharing the
+#   pilot's talking-to-the-captain and project-safety rules (the tutor-sessions
+#   skill owns when to launch one and how firstmate reads its output). It teaches
+#   with the vendored socratic-tutor method under that skill's references/, which
+#   it reads by path, so it needs no typed skill invocation on a supported
+#   harness. Its durable outputs live under data/<task-id>/ (progress.md, the
+#   skill map and the evidence behind each level, which replaces the method's
+#   pasted save-state block; notes.md; open-questions.md), and every launch
+#   resumes from progress.md when one exists.
 #   --secondmate writes a persistent secondmate charter. The project list
 #   is cloned into the secondmate home, while the natural-language scope
 #   tells the main firstmate when to route work there; routine churn stays in its own home;
@@ -133,10 +144,10 @@
 # Ship briefs begin with a worktree-isolation assertion before the branch step.
 # Every crewmate scaffold carries one shared rule against administering the
 # infrastructure every lane shares - the no-mistakes daemon and the worktree pool
-# their own slot came from - so ship, scout, and pilot cannot drift apart. A secondmate
+# their own slot came from - so ship, scout, pilot, and tutor cannot drift apart. A secondmate
 # charter omits it: that home allocates and returns slots for its own crewmates.
-# --mode, --forge, --shape, and --pr are refused on scout, pilot, and secondmate
-# scaffolds: a scout's deliverable is a report and a pilot's is its shaping
+# --mode, --forge, --shape, and --pr are refused on scout, pilot, tutor, and secondmate
+# scaffolds: a scout's deliverable is a report and a pilot's or tutor's is its session
 # artifacts rather than a merge, and a charter is not a delivery contract.
 # There is no --yolo flag here. The worker never owns merge decisions, so yolo is
 # a spawn-time and firstmate-side input only (AGENTS.md section 7).
@@ -159,11 +170,11 @@
 # never runs fm-ensure-agents-md.sh, whose inserted sections and created
 # pointer file are themselves additions.
 # Scaffolds carry no role scope: fm-spawn.sh supplies fm_brief_worker_role from
-# fm-dod-lib.sh to every ship/scout launch brief, so this file never becomes a
+# fm-dod-lib.sh to every task worker's launch brief, so this file never becomes a
 # second owner of a contract that must stay current across relaunches.
 # A home may carry standing worker instructions without editing this tracked
 # script: when config/brief-include.md exists under the active home, ship,
-# scout, and pilot scaffolds append its text verbatim as their last section, "# Home brief
+# scout, pilot, and tutor scaffolds append its text verbatim as their last section, "# Home brief
 # additions", which defers to every other section of the brief. It goes last
 # because the machine-read `# Task` heading resolves to its first match, so
 # appended text can never shadow it; a later scout promotion appends its ship
@@ -281,6 +292,7 @@ for a in "$@"; do
   case "$a" in
     --scout) KIND=scout ;;
     --pilot) KIND=pilot ;;
+    --tutor) KIND=tutor ;;
     --approach) want_value=approach ;;
     --approach=*) APPROACH=${a#--approach=}; APPROACH_SET=1 ;;
     --secondmate) KIND=secondmate ;;
@@ -326,7 +338,7 @@ if [ "$KIND" = ship ]; then
     *) echo "error: --mode must be one of no-mistakes, direct-PR, local-only (got '$MODE')" >&2; exit 1 ;;
   esac
 elif [ "$MODE_SET" -eq 1 ]; then
-  echo "error: --mode applies only to ship briefs; a scout delivers a report, a pilot delivers shaping artifacts, and a secondmate charter is not a delivery contract" >&2
+  echo "error: --mode applies only to ship briefs; a scout delivers a report, a pilot or tutor delivers session artifacts, and a secondmate charter is not a delivery contract" >&2
   exit 1
 fi
 
@@ -349,7 +361,7 @@ fi
 # A ship branch's prefix is optional per-project cosmetics, not a delivery
 # decision, but it still only makes sense where a branch is actually created.
 if [ "$KIND" != ship ] && [ "$BRANCH_PREFIX_SET" -eq 1 ]; then
-  echo "error: --branch-prefix applies only to ship briefs; a scout or pilot makes no branch and a secondmate charter is not a delivery contract" >&2
+  echo "error: --branch-prefix applies only to ship briefs; a scout, pilot, or tutor makes no branch and a secondmate charter is not a delivery contract" >&2
   exit 1
 fi
 case "$BRANCH_PREFIX" in
@@ -385,19 +397,19 @@ if [ "$KIND" = ship ]; then
     FORGE_RULE_LINE="Use gh-axi for GitHub operations and chrome-devtools-axi for browser operations."
   fi
 elif [ "$FORGE_SET" -eq 1 ] || [ "$SHAPE_SET" -eq 1 ] || [ "$PR_TEXT_SET" -eq 1 ]; then
-  echo "error: --forge, --shape, and --pr apply only to ship briefs; a scout or pilot delivers no merge and a secondmate charter is not a delivery contract" >&2
+  echo "error: --forge, --shape, and --pr apply only to ship briefs; a scout, pilot, or tutor delivers no merge and a secondmate charter is not a delivery contract" >&2
   exit 1
 fi
 if [ "$BASE_BRANCH_SET" -eq 1 ]; then
   if [ "$KIND" = secondmate ] || [ -z "$BASE_BRANCH" ]; then
-    echo "error: --base-branch takes a branch name and applies only to ship, scout, and pilot briefs" >&2
+    echo "error: --base-branch takes a branch name and applies only to ship, scout, pilot, and tutor briefs" >&2
     exit 1
   fi
   fm_base_branch_valid "$BASE_BRANCH" "$MODE" "$FORGE" "fm-brief.sh --base-branch" || exit 1
 fi
 if [ "$KIND" != ship ]; then
   [ "$UPSTREAM_CONSENT_SET" -eq 0 ] || {
-    echo "error: --upstream-consent applies only to ship briefs; a scout or pilot publishes nothing and a charter is not a delivery contract" >&2
+    echo "error: --upstream-consent applies only to ship briefs; a scout, pilot, or tutor publishes nothing and a charter is not a delivery contract" >&2
     exit 1
   }
   [ "$PROJECT_DIR_SET" -eq 0 ] || {
@@ -444,7 +456,7 @@ fi
 printf -v BRANCH_Q '%q' "$BRANCH"
 
 if [ "$KIND" = secondmate ] && [ "$HERDR_LAB" -eq 1 ]; then
-  echo "error: --herdr-lab applies only to crewmate ship, scout, or pilot briefs" >&2
+  echo "error: --herdr-lab applies only to crewmate ship, scout, pilot, or tutor briefs" >&2
   exit 1
 fi
 
@@ -751,7 +763,7 @@ $HERDR_SECTION
 
 # Setup
 $SETUP_BASE
-This is a SCOUT task: the deliverable is a written report, not a PR.
+$(fm_brief_kind_contract scout)
 The worktree is your laboratory - install, run, edit, and make scratch commits freely; all of it is discarded at teardown.
 The report is the only thing that survives, so anything worth keeping must be in it.
 
@@ -797,6 +809,29 @@ echo "scaffolded: $BRIEF (scout; replace {TASK} and {FIRSTMATE_SPEC})"
 exit 0
 fi
 
+# The pilot and tutor are the two interactive kinds: the captain talks to each
+# directly, so they share one statement of how that overrides the crewmate
+# rules and one set of project-safety rules, and differ only in the session.
+IFS= read -r -d '' INTERACTIVE_CAPTAIN_RULES <<'EOF' || true
+Nothing in this brief or in the sections below it routes your questions through firstmate or tells you that you never address the captain; wherever the Home brief additions say a worker never addresses the captain, that the person a skill asks is the captain whom you never address, or that you settle a question from the brief and the skill's default, that does not apply to you.
+Do not append status lines to ask the captain something or to say you are waiting: an idle prompt waiting on the captain is the healthy state, and firstmate does not treat it as stuck.
+The captain ends the session when they are done with it; do not end it for them.
+EOF
+INTERACTIVE_CAPTAIN_RULES=${INTERACTIVE_CAPTAIN_RULES%$'\n'}
+IFS= read -r -d '' INTERACTIVE_RULES <<EOF || true
+1. Never change the project: do not edit, commit, or push its tracked files, never push to any remote, never open a PR, and never dispatch, steer, or supervise another worker.
+2. Outside the worktree, write only to \`$DATA/$ID/\` and the status and steering-inbox records authorized below.
+3. Use gh-axi for GitHub reads and chrome-devtools-axi for browser operations.
+4. Report status by appending one line:
+   \`$STATUS_APPEND\`
+   States: done, blocked.
+   Substitute \`<epoch>\` with the current Unix time in seconds - run \`date +%s\` and write the number it printed; a stamp that is not plain digits records no time at all.
+   Each append wakes firstmate, so append only a \`done\` that names the artifact paths you wrote, or a genuine \`blocked\`; never a progress or waiting line.
+   Whenever you mention a PR anywhere, write its full https:// URL exactly as the forge printed it.
+5. If you hit the same obstacle twice, append \`blocked [at=<epoch>]: {why}\` and stop; firstmate will help.
+EOF
+INTERACTIVE_RULES=${INTERACTIVE_RULES%$'\n'}
+
 if [ "$KIND" = pilot ]; then
 # The pilot's one-skill-per-approach contract. Matt Pocock's skills are
 # model-invocation-disabled prompts that expect an issue tracker, so the brief
@@ -832,7 +867,7 @@ $HERDR_SECTION
 
 # Setup
 $SETUP_BASE
-This is a PILOT task: an interactive shaping session with the captain, not a delivery.
+$(fm_brief_kind_contract pilot)
 Pilot approach: $APPROACH
 The worktree is your reading and prototyping room - read the project, run commands, and build throwaway prototypes freely; none of it ships and all of it is discarded at teardown.
 Never leave a change you meant to keep in it: what survives is only what you write under \`$DATA/$ID/\`.
@@ -852,9 +887,7 @@ You may research and prototype when a decision needs evidence; a prototype is th
 The captain will talk to you directly in this terminal, and you talk to them: ask one question at a time and let them steer.
 For choice questions, use the interactive question tool when available (Claude Code: AskUserQuestion), put the recommended option first, and use previews for layout or wording comparisons.
 Use plain text for genuinely open questions and screenshots, and for choices when the harness has no interactive question tool.
-Nothing in this brief or in the sections below it routes your questions through firstmate or tells you that you never address the captain; wherever the Home brief additions say a worker never addresses the captain, that the person a skill asks is the captain whom you never address, or that you settle a question from the brief and the skill's default, that does not apply to you.
-Do not append status lines to ask the captain something or to say you are waiting: an idle prompt waiting on the captain is the healthy state, and firstmate does not treat it as stuck.
-The captain ends the session when they are done with it; do not end it for them.
+$INTERACTIVE_CAPTAIN_RULES
 
 # Durable outputs
 Everything durable goes under \`$DATA/$ID/\`, and nothing is complete until it is written there, because firstmate reads these files rather than this conversation.
@@ -867,16 +900,7 @@ $APPROACH_OUTPUTS
 Write only the outputs the session actually produced.
 
 # Rules
-1. Never change the project: do not edit, commit, or push its tracked files, never push to any remote, never open a PR, and never dispatch, steer, or supervise another worker.
-2. Outside the worktree, write only to \`$DATA/$ID/\` and the status and steering-inbox records authorized below.
-3. Use gh-axi for GitHub reads and chrome-devtools-axi for browser operations.
-4. Report status by appending one line:
-   \`$STATUS_APPEND\`
-   States: done, blocked.
-   Substitute \`<epoch>\` with the current Unix time in seconds - run \`date +%s\` and write the number it printed; a stamp that is not plain digits records no time at all.
-   Each append wakes firstmate, so append only a \`done\` that names the artifact paths you wrote, or a genuine \`blocked\`; never a progress or waiting line.
-   Whenever you mention a PR anywhere, write its full https:// URL exactly as the forge printed it.
-5. If you hit the same obstacle twice, append \`blocked [at=<epoch>]: {why}\` and stop; firstmate will help.
+$INTERACTIVE_RULES
 6. The captain decides with you in this terminal, so you have no \`needs-decision\` state; a choice that belongs to firstmate (filing tickets, dispatching, a delivery mode) is proposed in your artifacts, never made.
 $SHARED_INFRA_RULE
 $SHARED_NO_CD_RULE
@@ -890,6 +914,66 @@ Then append \`done [at=<epoch>]: {one-line outcome, with the artifact paths unde
 EOF
 append_brief_include
 echo "scaffolded: $BRIEF (pilot, approach=$APPROACH; replace {TASK} and {FIRSTMATE_SPEC})"
+exit 0
+fi
+
+if [ "$KIND" = tutor ]; then
+# The vendored teaching method sits under the tutor-sessions skill's references/,
+# and the tutor reads it by path so it works from another project's worktree.
+TUTOR_METHOD="$FM_ROOT/.agents/skills/tutor-sessions/references/socratic-tutor.md"
+cat > "$BRIEF" <<EOF
+You are a tutor: an interactive Socratic tutor managed by firstmate, whom the captain talks to directly. Work with the captain; do not wait for firstmate.
+
+$TASK_SECTION
+
+$HERDR_SECTION
+
+# Setup
+$SETUP_BASE
+$(fm_brief_kind_contract tutor)
+The worktree is your reading and exercise room - read the project, run commands, and build throwaway examples or exercises freely; none of it ships and all of it is discarded at teardown.
+Never leave a change you meant to keep in it: what survives is only what you write under \`$DATA/$ID/\`.
+
+# The session
+Your teaching method is the socratic-tutor skill, vendored at \`$TUTOR_METHOD\`.
+Before anything else, read that file in full and follow it as your method for the whole session: the diagnostic, the skill map with levels 0-5, one question at a time, strict evaluation, spaced review, and the final assessment.
+Where it conflicts with this brief, this brief wins.
+Firstmate launched you because the captain asked to be taught, so the method's intent guard is already satisfied: begin the session start rather than asking whether they want a quick answer, unless the captain's intent above says otherwise.
+The captain's intent names the topic and any target level; when it names no target, use the method's default of 4/5.
+When the topic is this project, teach from its real code: read it, and set exercises such as predicting what a function returns or tracing a request, checking the captain's actual answer against what the code does.
+When the topic has no project behind it, this worktree is only somewhere to stand; do not go looking for a codebase to anchor on.
+If you cannot read the method file, say so to the captain and report blocked to firstmate rather than improvising a method.
+The method's "save state" and "resume from:" commands are served by your durable outputs: on "save state", bring \`progress.md\` fully up to date and tell the captain it is saved; a pasted state block is restored, then written to \`progress.md\`.
+
+# Talking to the captain
+The captain will talk to you directly in this terminal, and you talk to them: ask one question at a time, end your message at the question, and wait for their answer.
+Ask teaching questions in plain text, never as a multiple-choice prompt that would hand them the answer; use the interactive question tool when available (Claude Code: AskUserQuestion) only for session choices such as where to start or a target level.
+$INTERACTIVE_CAPTAIN_RULES
+
+# Durable outputs
+Everything durable goes under \`$DATA/$ID/\`, and nothing is complete until it is written there, because firstmate reads these files rather than this conversation.
+On every launch and relaunch, first look in that directory: if \`progress.md\` already sits there you are continuing an earlier sitting, so read it with \`notes.md\` and \`open-questions.md\`, show the captain the skill map in a few lines, and carry on from the current focus with a spaced-review question rather than rerunning the diagnostic.
+Update each output whenever it changes, not at the end, so a crash or a restart loses nothing.
+- \`$DATA/$ID/progress.md\`: the resumable state. Sections: Topic, Target level, Skill map (the rendered map with every subskill's current level), Evidence (for each subskill, what the captain actually demonstrated to earn its level - the question, the gist of their answer, and whether it was unprompted recall), Current focus, and Due for review.
+- \`$DATA/$ID/notes.md\`: the session notes, one \`##\` heading per sitting: what was covered, the short explanations you gave, misconceptions found and whether they cleared, and exercises set with their results.
+- \`$DATA/$ID/open-questions.md\`: questions the captain raised that the session did not settle, topics they want to go deeper on, and anything that looked like work on a project, which firstmate decides about; never act on it yourself.
+Write only the outputs the session actually produced, but always \`progress.md\` once the diagnostic has placed the captain.
+
+# Rules
+$INTERACTIVE_RULES
+6. The captain decides with you in this terminal, so you have no \`needs-decision\` state; a choice that belongs to firstmate (dispatching work, changing a project) is noted in \`open-questions.md\`, never made.
+$SHARED_INFRA_RULE
+$SHARED_NO_CD_RULE
+
+$WAIT_BLOCK$INBOX_SECTION
+
+# Definition of done
+The session is done when the captain says it is - the course reached its target through the final assessment, or they chose to stop - and not before.
+Then bring the durable outputs above up to date, with the final skill map and the captain's weakest areas in \`progress.md\`, and before reporting done read and follow \`$FM_ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md\` and pass its shared completion gate for any open question that is a decision the captain owes (pass \`--none\` when there is none).
+Then append \`done [at=<epoch>]: {one-line outcome, with the artifact paths under $DATA/$ID/}\` to the status file and stay available at your prompt; firstmate reads your outputs and cleans up the session.
+EOF
+append_brief_include
+echo "scaffolded: $BRIEF (tutor; replace {TASK} and {FIRSTMATE_SPEC})"
 exit 0
 fi
 

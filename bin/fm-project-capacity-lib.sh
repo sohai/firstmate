@@ -32,7 +32,7 @@
 # with `#` followed by a space, is the same spelling as a comment and cannot be
 # declared. Any other shape, a project named twice, or an unreadable file makes
 # the whole declaration unreadable, and bin/fm-spawn.sh then refuses every fresh
-# ship or scout spawn from this machine's homes rather than guessing which limit
+# task worker spawn from this machine's homes rather than guessing which limit
 # was meant.
 #
 # Occupancy: a place is held by every task record, in any local Firstmate home on
@@ -46,8 +46,8 @@
 #     worker's PR is ready, after which the worker waits on review or merge and
 #     no longer uses local resources.
 # A place therefore frees when a PR-based ship records its ready PR, or when any
-# task is cleaned up and its record removed. A local-only ship and a scout have
-# no recorded handoff and hold their place until cleanup. A worker that is
+# task is cleaned up and its record removed. Local-only ships, scouts, pilots,
+# and tutors hold their places until cleanup. A worker that is
 # steered back into work after its PR handoff is not counted again.
 # The declaration is matched by the spawning clone's directory name, so clones
 # of one origin share the cap only when they use that same directory name. A

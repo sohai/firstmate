@@ -109,12 +109,10 @@ fm_control_harness_family() {  # <recorded-harness>
   esac
 }
 
-# Which task kinds an adapter is verified to run. muse, gemini, rovo, devin,
-# commandcode, polytoken, cortex, and kiro are crewmate/scout adapters only: none has a primary
-# supervision protocol, and bin/fm-spawn.sh refuses a --secondmate launch on any of them. The control
-# plane asks this BEFORE it stops anything, so an incompatible relaunch target is
-# refused while the current agent is still running rather than after it has
-# been stopped.
+# Spawn checks this before launching an interactive worker. The control plane
+# checks it before stopping an agent so an incompatible relaunch leaves the
+# current session running. Adapters without a primary supervision protocol
+# cannot run a secondmate.
 fm_control_harness_supports_kind() {  # <harness> <kind>
   local harness=${1-} kind=${2-}
   fm_control_harness_supported "$harness" || return 1

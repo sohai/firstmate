@@ -120,8 +120,8 @@ An ordinary spawn refuses any block carrying the task's scoped label.
 ## Worker notifications
 
 Rex also raises a desktop notification for any program that emits an explicit terminal notification, separately from the program-status alerts it derives from OSC 7501.
-On this backend `fm-spawn` therefore mutes that channel for every worker and turns it on only for a pilot, the one worker the captain talks to directly.
-A Claude ship or scout gets `preferredNotifChannel=notifications_disabled` in its inline `--settings`, a Claude pilot gets `ghostty` (Claude's OSC 777 channel, which does not need the Ghostty app), a Codex ship, scout, or secondmate gets `-c tui.notifications=false`, and a Codex pilot gets `tui.notifications=true` with `tui.notification_method="osc9"`.
+On this backend `fm-spawn` therefore mutes that channel for every worker and turns it on only for a pilot or tutor, the workers the captain talks to directly.
+A Claude ship or scout gets `preferredNotifChannel=notifications_disabled` in its inline `--settings`, a Claude pilot or tutor gets `ghostty` (Claude's OSC 777 channel, which does not need the Ghostty app), a Codex ship, scout, or secondmate gets `-c tui.notifications=false`, and a Codex pilot or tutor gets `tui.notifications=true` with `tui.notification_method="osc9"`.
 A Claude secondmate launches from a generated settings file, so set its channel in its home's untracked `.claude/settings.local.json`.
 Silencing Rex's own program-activity popups is a Rex client setting that Firstmate cannot change.
 

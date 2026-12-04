@@ -36,7 +36,7 @@ Readers must ignore members and events they do not recognize, so later versions 
 | `task.merged`      | `via` (`"pr"` or `"local"`), plus `pr` when `via` is `"pr"` | The task's PR merge is recorded, or its local-only branch landed. |
 | `task.cleaned_up`  | none                                           | The task's worker and local copy were removed. |
 
-`task.dispatched` members: `kind` is `ship`, `scout`, `pilot`, or `secondmate`; `project` is the project directory name, or `null` for a remote second mate; `harness` names the agent tool; `model` and `effort` are the requested model and reasoning effort, each `null` for the tool's default.
+`task.dispatched` members: `kind` is `ship`, `scout`, `pilot`, `tutor`, or `secondmate`; `project` is the project directory name, or `null` for a remote second mate; `harness` names the agent tool; `model` and `effort` are the requested model and reasoning effort, each `null` for the tool's default.
 
 `task.relaunched` members: `harness`, `model`, and `effort` are the replacement agent's profile, and `from` is an object with the same three members for the agent it replaced; a `null` model or effort means the tool's default.
 A relaunch that does not complete writes no record.

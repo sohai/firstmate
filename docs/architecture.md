@@ -11,7 +11,7 @@ firstmate's supervisor contract and routing index for conditional procedures is 
 The declared-wait vocabulary, including the legacy "external wait" label, is owned by [`bin/fm-classify-lib.sh`](../bin/fm-classify-lib.sh); worker declaration instructions and the ship worker's scratch-location and clean-worktree contract are owned by [`bin/fm-brief.sh`](../bin/fm-brief.sh).
 
 A zero-token bash watcher (`bin/fm-watch.sh`) sleeps on the fleet, classifies detected wakes in bash, and wakes the first mate only when something is actionable.
-Actionable wakes include captain-relevant status signals, no-verb signals without positive evidence that their crew is still executing, authenticated check output such as PR merge polling or a Relay mention (a check cut off at `FM_CHECK_TIMEOUT` reports `timed out after <seconds>s` after anything it printed first), stale panes whose crew is not provably working whether their status log looks terminal or non-terminal, provably-working stale panes that persist past `FM_STALE_ESCALATE_SECS` with no wait their own worker declared, no backlog captain hold on their task, no writes to their own task worktree, and - in a home that armed `config/wedge-defer-worker-wait`, `config/wedge-defer-parked-gate` or `config/wedge-defer-validating` - no still-open `blocked:` or `needs-decision:` line of their own worker's newest, or no validation gate of their own awaiting an unanswered supervisor decision, or no attributed validation run that is running or fixing, declared external waits (an unchanged one is quiet in a home that armed [`config/paused-recheck-silent`](configuration.md#silent-paused-rechecks-configpaused-recheck-silent)) and attended captain-held transfers that remain declared past `FM_PAUSE_RESURFACE_SECS`, busy-state-unknown panes whose endpoint remains proven alive and whose own status log or task worktree was written within `FM_STALE_ESCALATE_SECS`, after their first alarm and bounded recheck (without that progress evidence each new hash still surfaces immediately), and heartbeat backstop hits.
+Actionable wakes include captain-relevant status signals, unabsorbed no-verb signals, authenticated check output such as PR merge polling or a Relay mention (a check cut off at `FM_CHECK_TIMEOUT` reports `timed out after <seconds>s` after anything it printed first), stale panes whose crew is not provably working whether their status log looks terminal or non-terminal, provably-working stale panes that persist past `FM_STALE_ESCALATE_SECS` with no wait their own worker declared, no backlog captain hold on their task, no writes to their own task worktree, and - in a home that armed `config/wedge-defer-worker-wait`, `config/wedge-defer-parked-gate` or `config/wedge-defer-validating` - no still-open `blocked:` or `needs-decision:` line of their own worker's newest, or no validation gate of their own awaiting an unanswered supervisor decision, or no attributed validation run that is running or fixing, declared external waits (an unchanged one is quiet in a home that armed [`config/paused-recheck-silent`](configuration.md#silent-paused-rechecks-configpaused-recheck-silent)) and attended captain-held transfers that remain declared past `FM_PAUSE_RESURFACE_SECS`, busy-state-unknown panes whose endpoint remains proven alive and whose own status log or task worktree was written within `FM_STALE_ESCALATE_SECS`, after their first alarm and bounded recheck (without that progress evidence each new hash still surfaces immediately), and heartbeat backstop hits.
 For an ordinary crew task, a wait is read from both of its records: the status line a worker declared, and the backlog hold `bin/fm-captain-hold.sh` recorded once firstmate handed the work to the captain.
 So a delivered ordinary crew task whose last line stays a `done` PR-ready line bounds repeated alarms from new pane hashes to the `FM_PAUSE_RESURFACE_SECS` cadence for the length of the captain's decision.
 The first hash still alarms, each new hash inside that window is absorbed, and a new hash after the window re-surfaces the hold; a terminal pane hash that never changes stays inert after its first alarm exactly as it did before this bound.
@@ -101,9 +101,12 @@ After successful outcome publication, the watcher immediately delivers the emitt
 The retirement receipt makes poll cleanup safely retryable across restarts: fixed-path recovery revalidates the same evidence, removes the runnable check first, removes its registration and data sidecars, removes the receipt last, and preserves task metadata including `pr=` and `pr_head=`.
 A concurrent replacement remains armed, every non-merged or invalid observation remains unchanged, and retirement never performs task or persistent-secondmate cleanup.
 `bin/fm-pr-lib.sh` owns the notification-marker and retirement-receipt formats plus their strict identity mechanics, [`bin/fm-merge-outcome-lib.sh`](../bin/fm-merge-outcome-lib.sh) owns role-routed publication, the local durable row, and marker ordering, and `bin/fm-watch.sh` owns immediate poll-result delivery and retirement.
-No-verb wakes, such as `working:` notes and bare turn-ended signals, are benign only when every referenced task independently has positive evidence that its crew is still working: a currently attributed active no-mistakes step, or an exact busy verdict from the semantic busy-state contract, both read through `bin/fm-crew-state.sh`.
-A home that creates `config/turnend-churn-absorb` lets each eligible bare turn-ended task that lacks either authoritative proof use a third form: pane content that changed since the previous poll, compared against the same `state/.hash-*` marker the staleness backbone records, which claims no harness semantics and needs no adapter cooperation.
-That form stays opt-in because it infers execution from rendered bytes rather than from a verdict the harness vouches for, so with the flag absent triage behaves exactly as it did before ([`configuration.md`](configuration.md) "Turn-end pane-churn absorb").
+For ordinary task workers, no-verb wakes such as `working:` notes and bare turn-ended signals can be absorbed when each referenced worker has positive evidence of work, either an attributed active no-mistakes step or an exact semantic busy verdict read through `bin/fm-crew-state.sh`.
+For a pilot or tutor, a bare turn-end is also routine while its agent is confirmed alive.
+The watcher skips stale and wedge escalation for interactive sessions until it has positive evidence the agent is gone, and explicit status signals still go through normal triage.
+[`tests/fm-watch-triage.test.sh`](../tests/fm-watch-triage.test.sh) covers idle sessions, turn-end absorption, and exited agents.
+A home that creates `config/turnend-churn-absorb` lets each eligible bare turn-ended task use pane content that changed since the previous poll as fallback evidence, compared against the same `state/.hash-*` marker the staleness backbone records.
+See [Turn-end pane-churn absorb](configuration.md#turn-end-pane-churn-absorb-configturnend-churn-absorb) for the opt-in policy and time limit.
 That evidence clears the pane's prior stale classification and the wedge episode it was in - the idle timer and the escalation count, plus the cap markers a configured cap had left standing for that window - then defers such a wake rather than swallowing it, since a crew that has stopped renders nothing further and its now-static pane surfaces through the staleness backbone within a poll or two, even if its final bytes match an earlier stale render.
 A home that creates `config/turnend-abort-absorb` adds one more form for a task whose current-state read is a run-step failed or unknown verdict from a run the user explicitly aborted and whose busy-state verdict is exactly busy and newer than that run; a run that failed for any other reason still surfaces ([`configuration.md`](configuration.md) "Aborted-run turn-end absorb").
 A wake naming any status file remains governed solely by the strict authoritative proof, and the pane-churn fallback is unavailable to an entire batch that references a secondmate.
@@ -234,7 +237,8 @@ The shared latest-event read takes the most recent line that leads with a recogn
 Both supervisors decide a declared wait through the library's declared-wait read rather than that latest event, so a later `resolved` line for a different phase key - including an `fm-send --resolve-key default` answer to a keyless decision - does not end a standing keyless or keyed `paused:` wait, while a resolved line for the wait's own key or any other later event still does.
 Both supervisors classify the status bytes appended since they last classified that log, never its last line alone, and report every actionable event through the captured endpoint before committing that position.
 The watcher's `.seen-*` and `.hb-surfaced-<task>` markers and the daemon's `.subsuper-seen-status-<task>` marker independently track reported file state and successfully classified position, so an unchanged unreadable state reports once without advancing past unread content, while a changed state retries and an unusable position re-reads the whole log.
-A keyed `needs-decision` or `blocked` transition accepted by the whole-file decision fold is retired only when that fold retires it - an explicit close for its exact key, or a terminal declaration by the ship or scout that owns the log - while a reserved-key transition the fold rejects surfaces as a reconciliation signal without becoming an open decision.
+A keyed `needs-decision` or `blocked` transition accepted by the whole-file decision fold is retired by an explicit close for its exact key or by a `done` or `failed` declaration from the ship, scout, pilot, or tutor that owns the log.
+A reserved-key transition the fold rejects surfaces as a reconciliation signal without becoming an open decision.
 The fold remains the sole owner of open/closed semantics, including same-key reopening and reserved-key handling, shared with the durable OPEN DECISIONS surface.
 The always-on watcher also uses that library's absorb classification on no-verb signals and first-sighting stale panes before status-log terminality is trusted, while the daemon maintains distinct wedge and declared-wait recheck cadences.
 The daemon's stale-routing precedence, declared-wait aging, and steering-inbox exception are owned by [Classification policy](../.agents/skills/afk/SKILL.md#classification-policy).
@@ -341,8 +345,8 @@ Codex App support is recorded in `docs/codex-app-backend.md`; it is not selectab
 ## Worktrees, not branches in your checkout
 
 Crewmates never intentionally touch your project clone; [treehouse](https://github.com/kunchenguid/treehouse) pools clean worktrees for session-provider-only backends, while Orca creates its own worktrees for `backend=orca`.
-The [`fm-spawn.sh` header](../bin/fm-spawn.sh) owns ship/scout worktree isolation, pool choice, and fresh-base refusal rules, including spawns from linked and secondmate homes.
-A home can opt in to starting a local-only ship or a scout from the primary checkout's default branch instead of origin's tip ([`configuration.md`](configuration.md#spawn-base-from-the-primary-checkout-configspawn-base-primary-checkout)).
+The [`fm-spawn.sh` header](../bin/fm-spawn.sh) owns worker worktree isolation, pool choice, and fresh-base refusal rules, including spawns from linked and secondmate homes.
+See [spawn base configuration](configuration.md#spawn-base-from-the-primary-checkout-configspawn-base-primary-checkout) for the opt-in rule for starting from the primary checkout's default branch.
 Portable regressions live in [`tests/fm-spawn-pool-base-freshen.test.sh`](../tests/fm-spawn-pool-base-freshen.test.sh) for spawn isolation and base freshness, [`tests/fm-spawn-secondmate-pool.test.sh`](../tests/fm-spawn-secondmate-pool.test.sh) for a secondmate home's own pool, and [`tests/fm-control-relaunch.test.sh`](../tests/fm-control-relaunch.test.sh) for preserving the recorded copy on relaunch.
 
 The firstmate repo has one extra exposure because it can dispatch crewmates to work on itself.
@@ -354,7 +358,8 @@ Only a named non-default branch checked out in `FM_ROOT` is a worktree tangle.
 `fm-guard.sh` prints the repair command on the next mutable fleet action, while `bin/fm-session-start.sh` reports the same condition through bootstrap as a `TANGLE:` line at session start.
 If another live session holds the fleet lock, both surfaces keep the alarm but switch to read-only wording with no repair command.
 Ship briefs also tell the crewmate to verify `pwd -P` and `git rev-parse --show-toplevel` before creating its ship branch (`fm/<id>` by default, or the project's registered prefix), then stop with a blocked status if it landed in the primary checkout.
-Placement is proven only at launch, so `bin/fm-spawn.sh` also delivers the task id as `FM_TASK_ID` to every ship and scout through its backend-specific environment channel, and `bin/fm-test-run.sh` refuses to execute the behavior suite from the primary checkout while that marker is set; the runner's header owns the predicate and [`tests/fm-test-run.test.sh`](../tests/fm-test-run.test.sh) pins it.
+Placement is proven only at launch, so `bin/fm-spawn.sh` also delivers the task id as the internal `FM_TASK_ID` marker to every worker launched in a task worktree through its backend-specific environment channel.
+`bin/fm-test-run.sh` refuses to execute the behavior suite from the primary checkout while that marker is set, and its header and [`tests/fm-test-run.test.sh`](../tests/fm-test-run.test.sh) own the exact predicate and regression.
 
 ## No-mistakes gate authority boundary
 
@@ -364,27 +369,27 @@ Independently, the fleet lifecycle entrypoints use `bin/fm-gate-refuse-lib.sh` t
 A normal primary checkout or crewmate worktree remains unaffected.
 The refusal library's header owns the gate detection, lab-home exception, test-harness bypass, and relationship to no-mistakes' HEAD-continuity guard; the lab helper's header owns its usage.
 
-## Three task shapes
+## Worker task kinds
 
 Ship tasks change projects and ship by project mode (`no-mistakes`, `direct-PR`, or `local-only`); scout tasks leave standalone investigation reports at `data/<id>/report.md` and never push.
 The intake and authority contract in `AGENTS.md` owns when separate scout research is warranted.
 
-Pilot tasks are interactive shaping sessions: the one worker kind the captain talks to directly, in its own terminal, so the interview does not run in the first mate's context.
-A pilot isolates and takes the backlog gate exactly as a scout does, with a scratch worktree for reading and throwaway prototypes, and runs on claude because Matt Pocock's skills are a Claude plugin; without dispatch profiles it defaults to claude, and with them it is routed like any worker and must carry its explicit model and effort.
-It never changes the project, pushes, or dispatches; its durable outputs are a spec, a wayfinder map, decisions, glossary terms, and proposed tickets under `data/<id>/`, which firstmate files into the backlog and dispatches as ordinary workers.
-A pilot waiting at its prompt for the captain is classified as a healthy wait rather than stale, and a dead agent still surfaces.
-Teardown requires its artifacts and the captain-call completion gate.
-The [`pilot-sessions` skill](../.agents/skills/pilot-sessions/SKILL.md) owns when to launch one, which approach to choose, and how its output is filed; `bin/fm-brief.sh --pilot` and `bin/fm-spawn.sh --pilot` own the brief and the launch.
+Pilots and tutors share scout worktree isolation and backlog admission, keep durable session records outside their scratch worktrees, and follow the direct-interaction authority boundary in [AGENTS.md](../AGENTS.md#1-identity-and-prime-directives).
+See [event-driven supervision](#event-driven-supervision) for interactive session liveness and wake handling.
+[`fm-teardown.sh`](../bin/fm-teardown.sh) owns the required artifacts and captain-call completion gate for cleanup.
+
+Pilots use a Claude plugin for interactive shaping, so spawn invokes the chosen approach after launch.
+The [`pilot-sessions` skill](../.agents/skills/pilot-sessions/SKILL.md) owns approach selection and how firstmate files pilot output.
+
+Tutors read the vendored Socratic teaching method directly from the path in their launch brief and require a harness verified for tutors on the selected backend.
+The [`tutor-sessions` skill](../.agents/skills/tutor-sessions/SKILL.md) owns the method's provenance, session records, and how firstmate continues a session.
 
 ## Dispatch profiles
 
-Crewmate and scout dispatch can stay on the static crewmate harness resolved by `config/crew-harness`, or it can use local dispatch profiles in `config/crew-dispatch.json`.
+The [crew dispatch configuration](configuration.md#crew-dispatch-profiles-configcrew-dispatchjson) owns the launch requirements and harness fallback for each worker kind.
 [`AGENTS.md` section 4](../AGENTS.md) owns firstmate's dispatch decision boundary, and [`quota-array-dispatch`](../.agents/skills/quota-array-dispatch/SKILL.md) owns its profile-array selection procedure.
 The optional typed resolver's rule matching and deterministic profile selection are owned by [configuration.md](configuration.md#typed-dispatch-resolution-env-fm_dispatch_provider-fm_dispatch_model).
 The session-start bootstrap step keeps valid dispatch configuration silent unless verbose facts are enabled and surfaces a concise invalid-config line when validation fails.
-When the file exists, `fm-spawn.sh` refuses crewmate and scout launches without an explicit harness, so `config/crew-harness` is only automatic when no dispatch profile file is active.
-Secondmate launches are exempt because they resolve the secondmate harness and any optional secondmate model or effort tokens instead.
-[`configuration.md`](configuration.md#crew-dispatch-profiles-configcrew-dispatchjson) owns model and effort defaults and backend-specific refusal or omission behavior.
 Polytoken composes a concrete model and supported reasoning level through its [adapter contract](../.agents/skills/harness-adapters/references/harness/polytoken.md).
 
 ## Optional secondmates

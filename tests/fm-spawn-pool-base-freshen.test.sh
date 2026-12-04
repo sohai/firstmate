@@ -187,6 +187,90 @@ test_routed_pilot_requires_explicit_profile_and_ignores_supervisor_pin() {
   pass "fm-spawn: a routed pilot needs its explicit harness, model, and effort, and launches on them rather than a supervisor pin"
 }
 
+# A tutor is the interactive Socratic tutoring session the captain talks to
+# directly. Its spawn takes the same isolated copy a pilot does and records
+# kind=tutor with no delivery posture, but it needs no approach invocation, so
+# it launches on the crew harness and completes, and its launch instructions
+# carry the tutor role rather than the crewmate one.
+test_tutor_spawn_records_kind_and_launches_on_the_crew_harness() {
+  local rec id out status meta launch
+  id='pool-tutor-meta-t1'
+  rec=$(make_case tutor-meta "$id")
+  read_case_record "$rec"
+  printf '\nThis is a TUTOR task: an interactive Socratic tutoring session with the captain, not a delivery.\n' \
+    >> "$HOME_DIR/data/$id/brief.md"
+  out=$(run_spawn "$id" --tutor)
+  status=$?
+  expect_code 0 "$status" "a tutor spawn should launch without an approach invocation"$'\n'"$out"
+  assert_contains "$out" "spawned $id harness=codex kind=tutor" "the tutor spawn did not report its kind and crew harness"
+  assert_not_contains "$out" "approach invocation" "the tutor spawn tried a pilot approach invocation"
+  meta="$HOME_DIR/state/$id.meta"
+  assert_grep "kind=tutor" "$meta" "the tutor spawn did not record kind=tutor"
+  assert_grep "harness=codex" "$meta" "the tutor spawn did not launch on the crew harness"
+  assert_grep "worktree=$POOL_DIR" "$meta" "the tutor spawn did not record its isolated copy"
+  ! grep -q '^mode=' "$meta" || fail "the tutor spawn recorded a delivery mode"
+  ! grep -q '^yolo=' "$meta" || fail "the tutor spawn recorded a merge posture"
+  ! grep -q '^branch=' "$meta" || fail "the tutor spawn recorded a ship branch"
+  launch="$HOME_DIR/data/$id/launch-brief.md"
+  assert_grep "You are a tutor: an interactive Socratic tutor launched by firstmate" "$launch" \
+    "the tutor launch brief did not carry the tutor role"
+  assert_no_grep "You are a crewmate" "$launch" "the tutor launch brief carried the crewmate identity"
+  assert_no_grep "or address the captain" "$launch" "the tutor launch brief still forbade addressing the captain"
+  pass "fm-spawn: --tutor records kind=tutor with no delivery posture, launches on the crew harness, and carries the tutor role"
+}
+
+test_tutor_spawn_refuses_hermes() {
+  local rec id out status
+  id='pool-tutor-hermes'
+  rec=$(make_case tutor-hermes "$id")
+  read_case_record "$rec"
+  printf '\nThis is a TUTOR task: an interactive Socratic tutoring session with the captain, not a delivery.\n' \
+    >> "$HOME_DIR/data/$id/brief.md"
+  out=$(run_spawn "$id" --tutor --harness hermes --backend tmux)
+  status=$?
+  expect_code 1 "$status" "a tutor spawn on Hermes should be refused"$'\n'"$out"
+  assert_contains "$out" "'hermes' is not verified to run a tutor task" \
+    "Hermes was not refused for tutor work"
+  assert_absent "$HOME_DIR/state/$id.meta" "a refused Hermes tutor wrote task metadata"
+  pass "fm-spawn: refuses Hermes tutors before writing task metadata"
+}
+
+# A --tutor spawn must be handed a tutor brief, refuses the ship delivery flags
+# and batch dispatch like a pilot, and when dispatch profiles are active needs
+# its routed model and effort like a pilot.
+test_tutor_spawn_refuses_wrong_brief_ship_flags_batches_and_unrouted_axes() {
+  local rec id out status meta
+  id='pool-tutor-flags-t2'
+  rec=$(make_case tutor-flags "$id")
+  read_case_record "$rec"
+  meta="$HOME_DIR/state/$id.meta"
+  out=$(run_spawn "$id" --tutor)
+  status=$?
+  [ "$status" -ne 0 ] || fail "a tutor spawn of a non-tutor brief should exit non-zero"
+  assert_contains "$out" "is not a tutor brief" "a tutor spawn of a non-tutor brief was not refused by name"
+  assert_absent "$meta" "a tutor spawn refused for its brief wrote task metadata"
+  printf '\nThis is a TUTOR task: an interactive Socratic tutoring session with the captain, not a delivery.\n' \
+    >> "$HOME_DIR/data/$id/brief.md"
+  out=$(run_spawn "$id" --tutor --mode direct-PR)
+  status=$?
+  [ "$status" -ne 0 ] || fail "a tutor spawn carrying --mode should exit non-zero"
+  assert_contains "$out" "--mode applies only to ship spawns" "a tutor spawn did not refuse --mode"
+  out=$(run_spawn "$id=$PROJECT_DIR" --tutor)
+  status=$?
+  [ "$status" -ne 0 ] || fail "a tutor batch spawn should exit non-zero"
+  assert_contains "$out" "batch dispatch does not support --tutor" "a tutor batch spawn was not refused"
+  printf '%s\n' '{"rules":[{"when":"The brief kind is tutor.","use":{"harness":"claude","model":"claude-opus-5-5","effort":"high"}}],"default":{"harness":"codex","model":"gpt-6.1-sol"}}' \
+    > "$HOME_DIR/config/crew-dispatch.json"
+  printf '{"task":"%s","status":"ambiguous","profile":null}\n' "$id" > "$HOME_DIR/data/$id/dispatch-resolution.json"
+  out=$(run_spawn "$id" --tutor --harness codex --model gpt-6.1-sol)
+  status=$?
+  [ "$status" -ne 0 ] || fail "a routed tutor without effort should be refused"
+  assert_contains "$out" "a routed tutor needs an explicit --effort" "a routed tutor without effort was not refused by name"
+  assert_absent "$meta" "a refused tutor spawn wrote task metadata"
+  [ -z "$(git -C "$POOL_DIR" status --porcelain)" ] || fail "a refused tutor changed the pooled copy"
+  pass "fm-spawn: a tutor spawn needs a tutor brief and its routed axes, and refuses ship flags and batch dispatch"
+}
+
 test_pilot_spawn_refuses_ship_only_flags_and_batches() {
   local rec id out status
   id='pool-pilot-flags-r15'
@@ -1526,6 +1610,9 @@ test_remote_seeded_home_spawns_from_treehouse_pool
 test_pilot_spawn_records_kind_and_defaults_to_claude
 test_pilot_spawn_refuses_ship_only_flags_and_batches
 test_routed_pilot_requires_explicit_profile_and_ignores_supervisor_pin
+test_tutor_spawn_records_kind_and_launches_on_the_crew_harness
+test_tutor_spawn_refuses_hermes
+test_tutor_spawn_refuses_wrong_brief_ship_flags_batches_and_unrouted_axes
 test_pool_slot_claim_follows_the_spawn_outcome
 test_refused_launch_leaves_the_pool_for_a_retry_and_a_second_task
 test_refused_launch_spares_per_id_paths_under_a_contended_spawn_lock

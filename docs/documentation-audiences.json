@@ -298,6 +298,14 @@
       "audience": "agent-runtime"
     },
     {
+      "path": ".agents/skills/tutor-sessions/SKILL.md",
+      "audience": "agent-runtime"
+    },
+    {
+      "path": ".agents/skills/tutor-sessions/references/socratic-tutor.md",
+      "audience": "agent-runtime"
+    },
+    {
       "path": ".agents/skills/updatefirstmate/SKILL.md",
       "audience": "agent-runtime"
     },

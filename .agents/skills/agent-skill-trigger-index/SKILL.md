@@ -19,6 +19,7 @@ These skills are not captain-invocable; load them only at their precise triggers
 - `ship-landing` - load when a ship reports a PR or ready branch, when deciding or monitoring landing, and before task cleanup.
 - `scout-completion` - load when a scout reports completion, presents a visual artifact for iteration, or is being considered for promotion to implementation.
 - `pilot-sessions` - load when the captain asks to grill, interview, shape, spec, or wayfind something, before launching a pilot, when a pilot reports done or blocked or its endpoint stops, before filing a pilot's proposed tickets or glossary terms, and before starting a later wayfinder sitting from a saved map.
+- `tutor-sessions` - load when the captain asks to be taught, tutored, quizzed, or drilled on a topic, or to master one, before launching a tutor, when a tutor reports done or blocked or its endpoint stops, and before starting a later tutoring sitting from saved progress.
 - `quota-array-dispatch` - load before choosing among a matched crew-dispatch profile array from current quota-axi default TOON.
 - `harness-adapters` - load before spawning or recovering a crewmate or secondmate, handling a trust dialog, sending a harness-specific skill invocation, interrupting or exiting an agent, resuming an exited agent, or verifying a new harness adapter.
 - `firstmate-orca` - load before switching to Orca, spawning or supervising Orca-backed work, smoke-testing Orca backend behavior, debugging Orca task state, or reconciling Orca-backed task metadata.

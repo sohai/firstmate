@@ -108,7 +108,7 @@ fm_backend_source tmux || fail "fm_backend_source tmux failed"
 # instead of `dead` on exactly the runs where such a helper overlapped it. A
 # bare `/bin/sh`, the same shell the background case already execs, is idle
 # because nothing configured it, which is what that case means to assert.
-"$REAL_TMUX" -L "$SOCKET" new-session -d -s "$SESSION" -n idle -c "$LAB/wt" -- /bin/sh \
+"$REAL_TMUX" -L "$SOCKET" -f /dev/null new-session -d -s "$SESSION" -n idle -c "$LAB/wt" -- /bin/sh \
   || fail "could not start the private tmux server"
 
 # Run the pane's process DIRECTLY as the window command rather than typing into
@@ -181,6 +181,37 @@ new_window agent "$LAB/bin/claude-link" 900
 wait_for_state "$SESSION:agent" alive \
   || fail "a running harness-named foreground process must classify alive"
 pass "tmux liveness: a harness-named foreground process classifies alive"
+
+# A Codex tutor can finish an ordinary turn without a semantic busy source.
+# Its turn-end should stay quiet while the agent is present and surface if the
+# pane only contains a shell. Drive the real state reader and both tmux states.
+# shellcheck source=/dev/null
+. "$ROOT/bin/fm-classify-lib.sh"
+ln -s "$STANDIN_BIN" "$LAB/bin/codex"
+new_window tutor "$LAB/bin/codex" 900
+wait_for_state "$SESSION:tutor" alive || fail "the tutor stand-in is not alive"
+mkdir -p "$LAB/state"
+tutor_meta="$LAB/state/tutor.meta"
+tutor_turn="$LAB/state/tutor.turn-ended"
+touch "$tutor_turn"
+write_tutor_meta() {
+  printf 'kind=tutor\nharness=codex\nbackend=tmux\nwindow=%s\nworktree=%s\n' \
+    "$1" "$LAB/wt" > "$tutor_meta"
+}
+write_tutor_meta "$SESSION:tutor"
+tutor_state=$(FM_HOME="$LAB" "$ROOT/bin/fm-crew-state.sh" tutor)
+case "$tutor_state" in
+  'state: unknown '*'codex-unverified)') ;;
+  *) fail "the tutor test did not separate live process evidence from unknown busy state: $tutor_state" ;;
+esac
+FM_HOME="$LAB" signal_crew_provably_working "$tutor_turn" \
+  || fail "a live Codex tutor's completed turn woke Firstmate"
+write_tutor_meta "$SESSION:idle"
+wait_for_state "$SESSION:idle" dead || fail "the tutor's empty pane is not agent-free"
+if FM_HOME="$LAB" signal_crew_provably_working "$tutor_turn"; then
+  fail "the turn-end of a tutor with no running agent stayed quiet"
+fi
+pass "tmux liveness: a Codex tutor's turn-end stays quiet only while the agent is present"
 
 # --- muse's version-suffixed binary name ------------------------------------
 # A muse crewmate pane misclassified here reads as a dead endpoint, so a healthy

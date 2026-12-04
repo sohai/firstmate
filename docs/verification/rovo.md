@@ -1,4 +1,4 @@
-# Verification: the rovo (Atlassian Rovo CLI) crewmate/scout adapter
+# Verification: the Atlassian Rovo CLI adapter
 
 Active empirical evidence for firstmate's rovo adapter.
 The skill tree rooted at [`.agents/skills/harness-adapters/SKILL.md`](../../.agents/skills/harness-adapters/references/harness/rovo.md) owns the operating facts; this record owns how they were established and what is still unproven.
@@ -177,9 +177,9 @@ $ ls "$LAB/outside/inbox/handled"
 001.msg
 ```
 
-`fm-spawn.sh`'s `rovo_config_override_flag` builds one merged JSON object per rovo launch (see "Effort and model" above for why it must be one), always granting `toolPermissions.allowedExternalPaths` for exactly three real (symlink-resolved) paths scoped to this task: the brief directory (`data/<id>/`, covering `brief.md`/`launch-brief.md`/`report.md`), the steering inbox directory (`state/<id>.inbox/`, covering every steer and its `handled/` acknowledgement), and the status file itself (`state/<id>.status`).
+`fm-spawn.sh`'s `rovo_config_override_flag` builds one merged JSON object for the standard adapter with the scoped file-tool grant described in the [Rovo adapter reference](../../.agents/skills/harness-adapters/references/harness/rovo.md).
 `tests/fm-rovo-signals-live-e2e.test.sh` extends the launch-then-send live guard with exactly this shape end to end: a real rovo process launched with the production `--config-override` grant reads an external brief and appends to an external status file (preserving its prior content), and the same brief and status file, launched WITHOUT the grant, are left untouched while the transcript shows rovo's own refusal - proving the fix closes the gap rather than merely adding an untested flag.
-`tests/fm-rovo-harness.test.sh` pins the portable half against the fake-binary suite: the grant's three paths appear in every rovo launch (including when the requested effort is unsupported and omitted), and exactly one `--config-override` occurrence ever appears.
+`tests/fm-rovo-harness.test.sh` checks the single emitted `--config-override` and its exact path scope for ship and tutor launches, including when a requested effort is omitted.
 
 ## Backend liveness: tmux verified live, herdr placement verified live with a herdr-side agent-detection gap
 
@@ -217,7 +217,8 @@ This is recorded as a known Herdr-side integration gap rather than a firstmate b
 
 rovo's skill loader rejects every firstmate skill because `metadata.internal` is a boolean in firstmate's frontmatter and rovo's schema wants a string.
 This blocks `/no-mistakes` and every other firstmate skill invocation inside a rovo worker until firstmate's `SKILL.md` frontmatter is made rovo-compatible, a separate deferred follow-up that touches every skill file and the installer contract (`.agents/skills/firstmate-coding-guidelines/SKILL.md`).
-A `no-mistakes`-mode rovo ship crewmate is blocked by this gap; a rovo scout, which invokes no skill, is unaffected.
+A `no-mistakes`-mode Rovo ship is blocked by this gap.
+A Rovo tutor reads the method through the [adapter's file-access grant](../../.agents/skills/harness-adapters/references/harness/rovo.md).
 
 ## quota-axi provider mapping: not established
 

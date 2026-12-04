@@ -168,6 +168,24 @@ test_codex_ship_and_scout_launch_muted() {
   pass "rex codex ships and scouts launch with -c tui.notifications=false and keep their hook and notify wiring"
 }
 
+# A tutor is the other worker the captain talks to, so its harness notification
+# is enabled like a pilot's; it needs no approach invocation, so the spawn completes.
+test_codex_tutor_launches_with_explicit_osc9() {
+  local id out status launch
+  id="rexnotif-codex-tutor-q5"
+  make_case codex-tutor codex "$id"
+  printf '\nThis is a TUTOR task: an interactive Socratic tutoring session with the captain, not a delivery.\n' \
+    >> "$HOME_DIR/data/$id/brief.md"
+  out=$(run_rex_spawn "$id" "$id" "$PROJ_DIR" --tutor)
+  status=$?
+  expect_code 0 "$status" "rex codex tutor spawn should succeed"$'\n'"$out"
+  launch=$(staged_launch)
+  assert_contains "$launch" " -c tui.notifications=true -c 'tui.notification_method=\"osc9\"'" \
+    "a rex codex tutor must enable its TUI notifications over OSC 9"
+  assert_launch_lacks "$launch" "tui.notifications=false" "a rex codex tutor was muted"
+  pass "a rex codex tutor launches with tui.notifications=true over OSC 9"
+}
+
 make_seeded_secondmate_home() {  # <home> <id>
   local home=$1 id=$2
   mkdir -p "$home/bin" "$home/data"
@@ -230,6 +248,7 @@ test_tmux_launch_carries_no_notification_setting() {
 test_claude_ship_and_scout_launch_muted
 test_claude_pilot_launches_with_explicit_osc777
 test_codex_ship_and_scout_launch_muted
+test_codex_tutor_launches_with_explicit_osc9
 test_codex_secondmate_launches_muted_with_hooks_kept
 test_claude_secondmate_keeps_its_generated_settings
 test_tmux_launch_carries_no_notification_setting

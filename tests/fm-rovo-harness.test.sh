@@ -182,6 +182,10 @@ BASE_PATH=${FM_TEST_BASE_PATH:-/usr/bin:/bin:/usr/sbin:/sbin}
 run_spawn() {
   local case_dir=$1 home=$2 proj=$3 wt=$4 fakebin=$5 id=$6
   shift 6
+  case "${1:-}" in
+    --tutor) ;;
+    *) set -- --harness rovo --mode no-mistakes --yolo off "$@" ;;
+  esac
   HOME="$home" FM_ROOT_OVERRIDE='' FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_PROJECTS_OVERRIDE="$home/projects" FM_CONFIG_OVERRIDE="$home/config" \
@@ -195,11 +199,38 @@ run_spawn() {
     FM_FAKE_ROVO_DELIVERY="${FM_FAKE_ROVO_DELIVERY:-yes}" \
     FM_ROVO_READY_POLLS=3 FM_ROVO_DELIVERY_POLLS=3 FM_ROVO_POLL_INTERVAL=0 \
     PATH="$fakebin:$BASE_PATH" \
-    "$SPAWN" "$id" "$proj" --harness rovo --mode no-mistakes --yolo off "$@" 2>&1
+    "$SPAWN" "$id" "$proj" "$@" 2>&1
+}
+
+assert_rovo_config_override() {
+  local id=$1 expected_effort=$2
+  python3 - "$CASE_DIR/launch.log" "$HOME_DIR" "$ROOT" "$id" "$expected_effort" <<'PY' \
+    || fail "Rovo did not receive its single scoped configuration override"
+import json
+from pathlib import Path
+import shlex
+import sys
+
+launch, home, root, task_id, expected_effort = sys.argv[1:]
+argv = shlex.split(Path(launch).read_text())
+assert argv.count("--config-override") == 1, argv
+config = json.loads(argv[argv.index("--config-override") + 1])
+state = Path(home, "state").resolve()
+expected_paths = [
+    str(Path(home, "data", task_id).resolve()),
+    str(state / f"{task_id}.inbox"),
+    str(state / f"{task_id}.status"),
+    str(Path(root, ".agents", "skills").resolve()),
+]
+paths = config["toolPermissions"]["allowedExternalPaths"]
+assert sorted(paths) == sorted(expected_paths), paths
+effort = config.get("agent", {}).get("efficiencyLevel")
+assert effort == (expected_effort or None), effort
+PY
 }
 
 test_rovo_launch_then_send_is_verified() {
-  local id rec out rc launch pointer brief_real meta data_real state_real
+  local id rec out rc launch pointer brief_real meta
   id="rovo-success-z1-$$"
   rec=$(make_spawn_case success "$id")
   read_spawn_record "$rec"
@@ -234,62 +265,38 @@ test_rovo_launch_then_send_is_verified() {
   assert_not_contains "$(cat "$CASE_DIR/tmux-calls.log")" "kill-window" \
     "a successful rovo spawn must never tear down the endpoint it just delivered into"
 
-  # rovo confines every file-tool operation to its worktree by default
-  # (confirmed live), so the launch must grant allowedExternalPaths covering
-  # this task's brief directory, steering inbox, and status file - otherwise
-  # the standard instructions/steering/status/report loop cannot work.
-  data_real=$(cd "$HOME_DIR/data/$id" && pwd -P)
-  state_real=$(cd "$HOME_DIR/state" && pwd -P)
-  assert_contains "$launch" "allowedExternalPaths" \
-    "rovo launch did not grant allowedExternalPaths for this task's home paths"
-  assert_contains "$launch" "$data_real" \
-    "rovo launch's allowedExternalPaths grant omitted the brief directory"
-  assert_contains "$launch" "$state_real/$id.inbox" \
-    "rovo launch's allowedExternalPaths grant omitted the steering inbox directory"
-  assert_contains "$launch" "$state_real/$id.status" \
-    "rovo launch's allowedExternalPaths grant omitted the status file"
+  assert_rovo_config_override "$id" high
   pass "fm-spawn: rovo launches bare, waits for readiness, and delivers its brief pointer"
 }
 
 test_rovo_effort_xhigh_is_recorded_but_omitted() {
-  local id rec out rc launch meta
+  local id rec out rc meta
   id="rovo-xhigh-z2-$$"
   rec=$(make_spawn_case xhigh "$id")
   read_spawn_record "$rec"
   out=$(run_spawn "$CASE_DIR" "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" --effort xhigh)
   rc=$?
   expect_code 0 "$rc" "rovo spawn with an unsupported effort should still succeed"
-  launch=$(cat "$CASE_DIR/launch.log")
-  assert_not_contains "$launch" "efficiencyLevel" "rovo launch set agent.efficiencyLevel for an unsupported effort value"
-  # --config-override still carries the mandatory allowedExternalPaths grant
-  # even when the requested effort is unsupported and omitted: the two ride
-  # one merged JSON object because rovo's --config-override is single-value
-  # (a second occurrence silently discards the first, confirmed live).
-  assert_contains "$launch" "allowedExternalPaths" "rovo launch dropped its allowedExternalPaths grant when effort was unsupported"
+  assert_rovo_config_override "$id" ''
   meta="$HOME_DIR/state/$id.meta"
   assert_grep 'effort=xhigh' "$meta" "rovo meta did not retain the unsupported effort axis"
   pass "fm-spawn: rovo omits efficiencyLevel for xhigh but keeps its allowedExternalPaths grant, recording xhigh in task metadata"
 }
 
-test_rovo_effort_high_sets_config_override() {
-  local id rec out rc launch override_count
-  id="rovo-effort-z6-$$"
-  rec=$(make_spawn_case effort-high "$id")
+test_rovo_tutor_receives_skills_grant() {
+  local id rec out rc
+  id="rovo-tutor-$$"
+  rec=$(make_spawn_case tutor "$id")
   read_spawn_record "$rec"
-  out=$(run_spawn "$CASE_DIR" "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" --effort high)
+  printf '\nThis is a TUTOR task: an interactive Socratic tutoring session with the captain, not a delivery.\n' \
+    >> "$HOME_DIR/data/$id/brief.md"
+
+  out=$(run_spawn "$CASE_DIR" "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" --tutor)
   rc=$?
-  expect_code 0 "$rc" "rovo spawn with a supported effort should succeed"
-  launch=$(cat "$CASE_DIR/launch.log")
-  assert_contains "$launch" 'efficiencyLevel' "rovo launch did not set agent.efficiencyLevel via --config-override"
-  assert_contains "$launch" '"high"' "rovo launch did not carry the requested efficiency level"
-  # Exactly one --config-override: rovo silently discards a second occurrence
-  # (confirmed live), so efficiencyLevel and the allowedExternalPaths grant
-  # must ride the same merged JSON object rather than two flags.
-  override_count=$(printf '%s' "$launch" | grep -o -- '--config-override' | wc -l | tr -d ' ')
-  [ "$override_count" = 1 ] \
-    || fail "rovo launch emitted $override_count --config-override occurrences; a second one would silently discard the first"
-  assert_contains "$launch" 'allowedExternalPaths' "rovo launch's single --config-override dropped the allowedExternalPaths grant when merging in efficiencyLevel"
-  pass "fm-spawn: rovo's supported effort values merge into the same --config-override as its allowedExternalPaths grant"
+  expect_code 0 "$rc" "a Rovo tutor should launch with its teaching method grant"$'\n'"$out"
+  assert_contains "$out" "spawned $id harness=rovo kind=tutor" "the tutor did not run on the configured Rovo harness"
+  assert_rovo_config_override "$id" ''
+  pass "fm-spawn: Rovo tutors receive the scoped skills grant through the standard adapter"
 }
 
 test_rovo_readiness_gate_precedes_pointer() {
@@ -488,7 +495,7 @@ tool output line $i"
 
 test_rovo_launch_then_send_is_verified
 test_rovo_effort_xhigh_is_recorded_but_omitted
-test_rovo_effort_high_sets_config_override
+test_rovo_tutor_receives_skills_grant
 test_rovo_readiness_gate_precedes_pointer
 test_rovo_unconfirmed_delivery_fails_loudly
 test_rovo_missing_binary_refuses_before_pane_creation
