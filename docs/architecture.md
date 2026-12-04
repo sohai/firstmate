@@ -372,7 +372,7 @@ Ship tasks change projects and ship by project mode (`no-mistakes`, `direct-PR`,
 The intake and authority contract in `AGENTS.md` owns when separate scout research is warranted.
 
 Pilots and tutors share scout worktree isolation and backlog admission, keep durable session records outside their scratch worktrees, and follow the direct-interaction authority boundary in [AGENTS.md](../AGENTS.md#1-identity-and-prime-directives).
-A live interactive session waiting at its prompt is healthy, and supervision still surfaces a dead agent.
+[`fm-crew-state.sh`](../bin/fm-crew-state.sh) owns interactive session liveness classification.
 [`fm-teardown.sh`](../bin/fm-teardown.sh) owns the required artifacts and captain-call completion gate for cleanup.
 
 Pilots use a Claude plugin for interactive shaping, so spawn invokes the chosen approach after launch.

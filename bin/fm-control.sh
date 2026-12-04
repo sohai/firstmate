@@ -85,7 +85,7 @@
 #              worker account pin (bin/fm-worker-account-lib.sh) here, so a pin
 #              that no longer resolves or is signed out refuses before the old
 #              agent stops. Under a declared config/claude-accounts or
-#              config/codex-accounts list, a Claude or Codex ship or scout
+#              config/codex-accounts list, a Claude or Codex task worker
 #              keeps the account its record names, and
 #              only an explicit --account <entry> moves it to another
 #              declared one, checked here the same way.
@@ -1182,10 +1182,9 @@ safe_checkpoint() {
   fi
 }
 
-# record_note: put the required progress note somewhere durable, and - for a
-# ship, scout, pilot, or tutor, whose only record of the interrupted reasoning is the
-# conversation about to be discarded - into the instructions the replacement
-# actually reads. A secondmate's charter is a durable standing document and is
+# record_note: preserve the progress note in the task worker's instructions so
+# the replacement can read it even when the previous conversation is unavailable.
+# A secondmate's charter is a durable standing document and is
 # never rewritten: a secondmate reconciles its own home's records at startup,
 # so the note stays parent-side audit evidence.
 record_note() {
