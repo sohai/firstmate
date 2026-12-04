@@ -1,4 +1,4 @@
-# Verification: the rovo (Atlassian Rovo CLI) crewmate/scout adapter
+# Verification: the Atlassian Rovo CLI adapter
 
 Active empirical evidence for firstmate's rovo adapter.
 The skill tree rooted at [`.agents/skills/harness-adapters/SKILL.md`](../../.agents/skills/harness-adapters/references/harness/rovo.md) owns the operating facts; this record owns how they were established and what is still unproven.
@@ -217,7 +217,8 @@ This is recorded as a known Herdr-side integration gap rather than a firstmate b
 
 rovo's skill loader rejects every firstmate skill because `metadata.internal` is a boolean in firstmate's frontmatter and rovo's schema wants a string.
 This blocks `/no-mistakes` and every other firstmate skill invocation inside a rovo worker until firstmate's `SKILL.md` frontmatter is made rovo-compatible, a separate deferred follow-up that touches every skill file and the installer contract (`.agents/skills/firstmate-coding-guidelines/SKILL.md`).
-A `no-mistakes`-mode rovo ship crewmate is blocked by this gap; a rovo scout, which invokes no skill, is unaffected.
+A `no-mistakes`-mode Rovo ship is blocked by this gap.
+A Rovo tutor reads the method through the [adapter's file-access grant](../../.agents/skills/harness-adapters/references/harness/rovo.md).
 
 ## quota-axi provider mapping: not established
 

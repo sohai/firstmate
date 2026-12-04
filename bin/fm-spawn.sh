@@ -236,8 +236,8 @@
 #   contention refuses rather than waits.
 #   Project capacity: when this machine declares how many workers a project
 #   admits at once (config/project-capacity; bin/fm-project-capacity-lib.sh owns
-#   the declaration, what holds a place, and the race argument), a fresh ship or
-#   scout spawn counts the places already held while holding that same
+#   the declaration, what holds a place, and the race argument), a fresh task
+#   worker spawn counts the places already held while holding that same
 #   project-identity lock - taken on every backend whenever the declaration caps
 #   any project, Orca included, because an uncapped clone's worker still holds a
 #   place for a capped clone of the same origin - and holds it through metadata
@@ -247,8 +247,8 @@
 #   exactly as queued as it was; an unreadable declaration refuses with exit 1.
 #   Lane capacity: only when this home's config/lane-capacity declares
 #   admit-spawns (bin/fm-capacity.sh --spawn-gate-enabled answers; that script
-#   owns the declaration and the verdict), a fresh ship or
-#   scout spawn runs `fm-capacity.sh --spawn-gate` while holding the machine-wide
+#   owns the declaration and the verdict), a fresh task worker spawn runs
+#   `fm-capacity.sh --spawn-gate` while holding the machine-wide
 #   lane-admission lock in the local root home's state/ (waiting up to 120 s for
 #   it) and keeps holding it through metadata publication; a verdict that does
 #   not admit prints `deferred:` and exits 75 with the task exactly as queued,
@@ -256,7 +256,7 @@
 #   A batch reports such a pair as `batch: DEFERRED` and exits 75 when nothing
 #   else failed. A relaunch and a --secondmate spawn are never counted against
 #   either capacity.
-#   With no harness arg, a crewmate/scout spawn resolves the CREW harness only when
+#   With no harness arg, a ship, scout, or tutor spawn resolves the CREW harness only when
 #   config/crew-dispatch.json is absent. When that file exists, crewmate, scout,
 #   pilot, and tutor spawns require an explicit harness so firstmate cannot silently skip
 #   dispatch profile consultation. They also require --model (and --effort) when
@@ -357,9 +357,8 @@
 #   any routed worker, and the approach invocation still requires claude. --tutor records
 #   kind=tutor (the interactive Socratic tutoring session the captain talks to directly,
 #   scaffolded by bin/fm-brief.sh --tutor and governed by the tutor-sessions skill): it
-#   is handled exactly like a pilot except that it needs no approach invocation, so with
-#   no harness argument it uses the crew harness. The harness must be verified
-#   for tutors and the brief must carry the tutor contract line.
+#   uses the pilot's scratch-worktree and backlog gates. The harness must be
+#   verified for tutors and the brief must carry the tutor contract line.
 #   Batch dispatch refuses --pilot and --tutor, because
 #   each is one conversation with the captain. --secondmate records kind=secondmate and launches in a
 #   provisioned firstmate home; the default is kind=ship.
@@ -675,7 +674,8 @@
 # to an idle shell), so rovo launches BARE and receives an absolute brief pointer
 # only after a TUI readiness gate, then a delivery-confirmation gate - the same
 # launch-then-send shape as kimi. Its busy state is a screen-scrape fallback like
-# grok. rovo is crewmate/scout only and is refused for --secondmate, like muse.
+# grok. With a raw Rovo command, configure file-tool access to the brief,
+# steering inbox, and status paths, plus the vendored teaching method for a tutor.
 # agy installs no per-task worker hook; its brief rides the launch command, and a
 # fresh worktree or secondmate home would park it on a folder-trust dialog, so the
 # spawn pre-registers the worktree or secondmate home in agy's own trust store
@@ -4408,7 +4408,7 @@ if [ -n "$SPAWN_PROJECT_CAPACITY" ]; then
 fi
 # Lane capacity admission (opt-in; bin/fm-capacity.sh owns the verdict and
 # --spawn-gate exits 0 unless config/lane-capacity declares admit-spawns). A
-# fresh ship or scout asks it under one machine-wide lane-admission lock in the
+# fresh task worker spawn asks it under one machine-wide lane-admission lock in the
 # local root home, held until the task record is published, so two spawns on
 # this machine can never take the same open lane. A deferral leaves the task
 # exactly as queued as it was, like a project-capacity deferral.
