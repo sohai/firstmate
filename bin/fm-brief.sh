@@ -919,9 +919,7 @@ fi
 
 if [ "$KIND" = tutor ]; then
 # The vendored teaching method sits under the tutor-sessions skill's references/,
-# which every non-secondmate launch can read (bin/fm-spawn.sh grants the skills
-# directory), so the tutor reads it by path rather than through a skill registry
-# that a worker in another project's worktree would not have.
+# and the tutor reads it by path so it works from another project's worktree.
 TUTOR_METHOD="$FM_ROOT/.agents/skills/tutor-sessions/references/socratic-tutor.md"
 cat > "$BRIEF" <<EOF
 You are a tutor: an interactive Socratic tutor managed by firstmate, whom the captain talks to directly. Work with the captain; do not wait for firstmate.

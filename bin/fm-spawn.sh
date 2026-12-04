@@ -359,7 +359,8 @@
 #   scaffolded by bin/fm-brief.sh --tutor and governed by the tutor-sessions skill): it
 #   is handled exactly like a pilot except that it needs no approach invocation, so with
 #   no harness argument it uses the crew harness. The harness must be verified
-#   for tutors and the brief must carry the tutor contract line. Batch dispatch refuses --pilot and --tutor, because
+#   for tutors and the brief must carry the tutor contract line. Rovo tutors
+#   require the standard adapter. Batch dispatch refuses --pilot and --tutor, because
 #   each is one conversation with the captain. --secondmate records kind=secondmate and launches in a
 #   provisioned firstmate home; the default is kind=ship.
 #   Before a secondmate launch, the home is fast-forwarded to the primary's
@@ -3255,9 +3256,9 @@ launch_template() {
   # turn-end hook (its eventHooks fire at tool granularity only, never
   # turn-end), so no launch placeholder for one exists.
   # __ROVOCONFIGOVERRIDE__ (not __EFFORTFLAG__) carries rovo's single
-  # --config-override flag: it always grants allowedExternalPaths for this
-  # task's home-side brief dir, steering inbox, and status file - the file
-  # tool confinement that otherwise blocks the standard
+  # --config-override flag: it grants allowedExternalPaths for this task's
+  # home-side channels and the Firstmate skills directory - the file tool
+  # confinement that otherwise blocks the standard
   # instructions/steering/status/report loop (rovo's bash tool has no such
   # grant and stays confined to the worktree; the worker's own file tools do
   # respect the grant, confirmed live) - merged with agent.efficiencyLevel
@@ -3314,6 +3315,10 @@ esac
 if { [ "$KIND" = pilot ] || [ "$KIND" = tutor ]; } &&
    ! fm_control_harness_supports_kind "$HARNESS" "$KIND"; then
   echo "error: '$HARNESS' is not verified to run a $KIND task" >&2
+  exit 1
+fi
+if [ "$KIND" = tutor ] && [ "$HARNESS" = rovo ] && [ "$RAW_LAUNCH" -eq 1 ]; then
+  echo "error: Rovo tutors require the standard adapter to access the teaching method; pass --harness rovo" >&2
   exit 1
 fi
 
@@ -4081,23 +4086,25 @@ json_escape() {
 # --config-override itself is single-value (a second occurrence silently
 # discards the first, confirmed live), so this is the ONE place that must
 # also fold in agent.efficiencyLevel when a supported effort was requested.
-# Granted paths are real (symlink-resolved) directories/files under this
-# task's home, matching BRIEF_REAL's own resolution: the brief dir (covers
+# Granted paths are real (symlink-resolved) directories/files. The task
+# paths match BRIEF_REAL's own resolution: the brief dir (covers
 # brief.md/launch-brief.md/report.md), the steering inbox directory (covers
 # every steer and its handled/ acknowledgement), and the status file itself.
-rovo_config_override_flag() {
-  local effort=$1 data_dir=$2 state_dir=$3 id=$4
-  local data_real state_real agent_json paths_json config_json
+rovo_config_override_flag() {  # <effort> <data-dir> <state-dir> <code-root> <task-id>
+  local effort=$1 data_dir=$2 state_dir=$3 code_root=$4 id=$5
+  local data_real state_real skills_real agent_json paths_json config_json
   data_real=$(cd "$data_dir" && pwd -P) || return 1
   state_real=$(cd "$state_dir" && pwd -P) || return 1
+  skills_real=$(cd "$code_root/.agents/skills" && pwd -P) || return 1
   agent_json=
   case "$effort" in
   low | medium | high | max) agent_json="\"agent\":{\"efficiencyLevel\":\"$(json_escape "$effort")\"}," ;;
   esac
-  paths_json=$(printf '"%s","%s","%s"' \
+  paths_json=$(printf '"%s","%s","%s","%s"' \
     "$(json_escape "$data_real/$id")" \
     "$(json_escape "$state_real/$id.inbox")" \
-    "$(json_escape "$state_real/$id.status")")
+    "$(json_escape "$state_real/$id.status")" \
+    "$(json_escape "$skills_real")")
   config_json="{${agent_json}\"toolPermissions\":{\"allowedExternalPaths\":[$paths_json]}}"
   printf -- '--config-override %s ' "$(shell_quote "$config_json")"
 }
@@ -7714,9 +7721,9 @@ if [ "$KEEP_AI_TRAILERS" = 1 ]; then
 else
   LAUNCH=${LAUNCH//__CLAUDEATTRIBUTION__/,'"attribution":{"commit":"","pr":"","sessionUrl":false}'}
 fi
-if [ "$HARNESS" = rovo ]; then
-  ROVOCONFIGOVERRIDE=$(rovo_config_override_flag "$EFFORT" "$DATA" "$STATE" "$ID") || {
-    echo "error: could not resolve this task's home paths for rovo's allowedExternalPaths grant" >&2
+if [ "$HARNESS" = rovo ] && [ "$RAW_LAUNCH" -eq 0 ]; then
+  ROVOCONFIGOVERRIDE=$(rovo_config_override_flag "$EFFORT" "$DATA" "$STATE" "$FM_ROOT" "$ID") || {
+    echo "error: could not resolve the task and skills paths for rovo's allowedExternalPaths grant" >&2
     exit 1
   }
   LAUNCH=${LAUNCH//__ROVOCONFIGOVERRIDE__/$ROVOCONFIGOVERRIDE}
