@@ -1220,11 +1220,13 @@ test_notification_flags_per_kind_and_harness() {
     out=$(rex_env "$dir" "fm_backend_rex_codex_notification_flags $kind")
     assert_equals ' -c tui.notifications=false' "$out" "a codex $kind must turn its TUI notifications off"
   done
-  out=$(rex_env "$dir" 'fm_backend_rex_claude_notification_settings pilot')
-  assert_equals ',"preferredNotifChannel":"ghostty"' "$out" "a claude pilot must select the explicit OSC 777 channel"
-  out=$(rex_env "$dir" 'fm_backend_rex_codex_notification_flags pilot')
-  assert_equals " -c tui.notifications=true -c 'tui.notification_method=\"osc9\"'" "$out" "a codex pilot must enable its TUI notifications over OSC 9"
-  pass "Rex notification flags mute every worker kind and enable only a pilot, on both harnesses"
+  for kind in pilot tutor; do
+    out=$(rex_env "$dir" "fm_backend_rex_claude_notification_settings $kind")
+    assert_equals ',"preferredNotifChannel":"ghostty"' "$out" "a claude $kind must select the explicit OSC 777 channel"
+    out=$(rex_env "$dir" "fm_backend_rex_codex_notification_flags $kind")
+    assert_equals " -c tui.notifications=true -c 'tui.notification_method=\"osc9\"'" "$out" "a codex $kind must enable its TUI notifications over OSC 9"
+  done
+  pass "Rex notification flags mute every worker kind and enable only a pilot or tutor, on both harnesses"
 }
 
 test_bin_prefers_rex_bin_dir

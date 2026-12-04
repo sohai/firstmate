@@ -813,12 +813,12 @@ test_pilot_turn_end_absorbs_only_while_its_endpoint_is_alive() {
 # while its agent is alive, whatever the unclassified busy state says. The same
 # pane whose agent is gone is a crashed pilot and surfaces through the ordinary
 # stale path, so the exemption never hides a dead worker.
-pilot_stale_case() {  # <agent-command> -> prints nothing; leaves $PILOT_* set
-  local command=$1 dir state fakebin out capture_file window key
-  dir=$(make_case "pilot-stale-$command"); state="$dir/state"; fakebin="$dir/fakebin"
+pilot_stale_case() {  # <agent-command> [<pilot|tutor>] -> prints nothing; leaves $PILOT_* set
+  local command=$1 kind=${2:-pilot} dir state fakebin out capture_file window key
+  dir=$(make_case "$kind-stale-$command"); state="$dir/state"; fakebin="$dir/fakebin"
   out="$dir/watch.out"; capture_file="$dir/pane.txt"; window="test:fm-pilotidle"
   printf 'What should the first slice deliver?\n' > "$capture_file"
-  printf 'window=%s\nkind=pilot\nharness=claude\nbackend=tmux\n' "$window" > "$state/pilotidle.meta"
+  printf 'window=%s\nkind=%s\nharness=claude\nbackend=tmux\n' "$window" "$kind" > "$state/pilotidle.meta"
   key=$(printf '%s' "$window" | tr ':/. ' '____')
   printf '%s' "$(hash_text 'What should the first slice deliver?')" > "$state/.hash-$key"
   printf '1\n' > "$state/.count-$key"
@@ -894,6 +894,42 @@ test_signal_paths_checkpoint_between_workers() {
   [ "$(wc -l < "$count_file" | tr -d ' ')" = 3 ] \
     || fail "expected checkpoints between workers in each signal phase"
   pass "signal paths checkpoint between workers"
+}
+
+# A tutor is the other interactive kind, so its bare turn-end and its idle pane
+# follow the pilot's rules: absorbed or exempt while its agent is alive, and
+# still surfaced once the agent is gone.
+test_tutor_turn_end_and_idle_pane_follow_the_pilot_rules() {
+  local dir fakebin state pid wakes
+  dir=$(make_case tutor-turn-end-classify); fakebin="$dir/fakebin"; state="$dir/state"
+  export FM_CREW_STATE_BIN="$fakebin/fm-crew-state.sh"
+  printf 'kind=tutor\n' > "$state/t.meta"
+  export FM_FAKE_CREW_STATE_t='state: paused · source: pane · interactive tutor idle at its prompt, waiting on the captain (healthy)'
+  signal_crew_provably_working "$state/t.turn-ended" \
+    || fail "a live idle tutor's turn-end woke firstmate"
+  export FM_FAKE_CREW_STATE_t='state: unknown · source: none · backend target gone: test:fm-t'
+  ! signal_crew_provably_working "$state/t.turn-ended" \
+    || fail "a gone tutor's turn-end was absorbed as a healthy wait"
+  unset FM_FAKE_CREW_STATE_t FM_CREW_STATE_BIN
+
+  pilot_stale_case claude tutor
+  watch_bg "$PILOT_STATE" "$PILOT_FAKEBIN" "$PILOT_OUT"
+  pid=$!
+  wait_poll_cycle "$PILOT_STATE" "$pid" || { reap "$pid"; fail "a tutor idle at its prompt woke the watcher: $(cat "$PILOT_OUT")"; }
+  reap "$pid"
+  ack_stopped_cycle "$PILOT_STATE" || true
+  [ ! -s "$PILOT_OUT" ] || fail "a tutor idle at its prompt printed a stale wake: $(cat "$PILOT_OUT")"
+  wakes=$(awk -F '\t' -v w="$PILOT_WINDOW" '$3 == "stale" && $4 == w { n++ } END { print n + 0 }' "$PILOT_STATE/.wake-queue" 2>/dev/null || echo 0)
+  [ "$wakes" -eq 0 ] || fail "a tutor idle at its prompt queued $wakes stale wakes"
+
+  pilot_stale_case zsh tutor
+  watch_bg "$PILOT_STATE" "$PILOT_FAKEBIN" "$PILOT_OUT"
+  pid=$!
+  wait_for_exit "$pid" 100 || fail "a tutor whose agent exited was exempted from the stale path"
+  grep -Fx "stale: $PILOT_WINDOW" "$PILOT_OUT" >/dev/null \
+    || fail "a tutor whose agent exited surfaced with an unexpected reason: $(cat "$PILOT_OUT")"
+  unset FM_FAKE_CREW_STATE FM_FAKE_TMUX_WINDOW FM_FAKE_TMUX_CAPTURE FM_FAKE_TMUX_CURRENT_COMMAND
+  pass "a tutor's turn-end and idle pane follow the pilot rules while a tutor whose agent exited still surfaces"
 }
 
 # --- benign wakes are absorbed ONLY when the crew is provably working ---------
@@ -3937,6 +3973,7 @@ fm_test_run \
   test_secondmate_status_routine_absorbed_routed_surfaced_classifier \
   test_pilot_turn_end_absorbs_only_while_its_endpoint_is_alive \
   test_pilot_idle_pane_is_not_stale_but_a_gone_agent_is \
+  test_tutor_turn_end_and_idle_pane_follow_the_pilot_rules \
   test_provably_working_signal_absorbed \
   test_turn_ended_provably_working_absorbed \
   test_turn_ended_not_working_surfaced \

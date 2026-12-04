@@ -45,7 +45,7 @@
 #
 # What it does when on with at least one rule: one POST with the project name and the brief's
 #   `## Captain's intent` and `## Firstmate spec` sections, tagged when it is a
-#   scout or pilot brief (the whole brief when it has neither section), as state and
+#   scout, pilot, or tutor brief (the whole brief when it has neither section), as state and
 #   ONE Choice question whose options are every rule's `when` from
 #   config/crew-dispatch.json plus one fixed generic none option. The provider
 #   returns the matched rule, a probability per option, and a confidence. Everything
@@ -521,15 +521,17 @@ never_send_check() {
 }
 
 # Send Jev only the task-specific sections bin/fm-brief.sh scaffolds, plus a
-# scout or pilot tag from that kind's contract line; the rest of a scaffolded brief is
+# scout, pilot, or tutor tag from that kind's contract line; the rest of a scaffolded brief is
 # standard boilerplate whose safety language reads as high stakes on every task.
 # A brief with neither section goes whole. Ship delivery mode is deliberately
 # not sent: live runs showed it pushing routine ship briefs to the top tier.
 brief_kind() {
-  if grep -qxF 'This is a SCOUT task: the deliverable is a written report, not a PR.' "$BRIEF"; then
+  if fm_brief_has_kind_contract "$BRIEF" scout; then
     printf 'Brief kind: scout (report only)\n\n'
-  elif grep -qxF 'This is a PILOT task: an interactive shaping session with the captain, not a delivery.' "$BRIEF"; then
+  elif fm_brief_has_kind_contract "$BRIEF" pilot; then
     printf 'Brief kind: pilot (interactive shaping session)\n\n'
+  elif fm_brief_has_kind_contract "$BRIEF" tutor; then
+    printf 'Brief kind: tutor (interactive Socratic tutoring session)\n\n'
   fi
 }
 task_sections() {

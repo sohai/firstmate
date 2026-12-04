@@ -23,7 +23,7 @@
 #   fm-herdr-groups.sh sidebar-config [--apply <herdr-config.toml>]
 #
 # plan prints one "<task>\t<group>\t<state>\t<sort>\t<order>" line per
-# ship or scout Herdr task recorded in this home, without contacting Herdr.
+# Herdr task worker recorded in this home, without contacting Herdr.
 # sync reads each recorded session's workspace and pane lists once, reports
 # only the tokens whose live value differs from the planned value through
 # `herdr pane|workspace report-metadata --source firstmate`, and sets the
@@ -231,7 +231,7 @@ meta_value() { # <meta> <key>
   printf '%s' "$value"
 }
 
-# Collected ship and scout Herdr tasks, one tab-separated record each:
+# Collected Herdr task workers, one tab-separated record each:
 # task, kind, project, session, workspace, pane.
 TASKS=()
 collect_tasks() { # [<task>]
@@ -246,7 +246,7 @@ collect_tasks() { # [<task>]
     [ -z "$only" ] || [ "$id" = "$only" ] || continue
     [ "$(meta_value "$meta" backend)" = herdr ] || continue
     kind=$(meta_value "$meta" kind)
-    case "${kind:-ship}" in ship|scout|pilot) ;; *) continue ;; esac
+    case "${kind:-ship}" in ship|scout|pilot|tutor) ;; *) continue ;; esac
     project=$(meta_value "$meta" project)
     session=$(meta_value "$meta" herdr_session)
     workspace=$(meta_value "$meta" herdr_workspace_id)

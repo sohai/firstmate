@@ -2175,6 +2175,58 @@ test_pilot_teardown_requires_artifacts_and_the_completion_gate() {
   pass "a pilot is cleaned up like a scout, only once its artifacts exist and the completion gate passed"
 }
 
+# A tutor is cleaned up exactly like a pilot, but its work product is its
+# data/<id>/progress.md: a pilot artifact does not stand in for it.
+test_tutor_teardown_requires_progress_and_the_completion_gate() {
+  local case_dir wt rc out
+  case_dir=$(make_case tutor-teardown)
+  wt="$case_dir/wt"
+  write_meta "$case_dir" no-mistakes tutor
+  seed_backlog_in_flight "$case_dir" tutor
+  seed_nested_clone_and_scratch "$case_dir" "$wt"
+  add_treehouse_clean_fd "$case_dir"
+  printf 'uncommitted exercise\n' > "$wt/exercise.txt"
+
+  # A pilot's artifact is not a tutor's progress record: refused, nothing removed.
+  mkdir -p "$case_dir/data/task-x1"
+  printf '%s\n' '# Spec' > "$case_dir/data/task-x1/spec.md"
+  set +e
+  out=$(run_teardown "$case_dir" 2>&1)
+  rc=$?
+  set -e
+  expect_code 1 "$rc" "tutor-teardown: a tutor with no progress record must be refused"
+  assert_contains "$out" "tutor task task-x1 has no progress.md" \
+    "tutor-teardown: the missing-progress refusal did not name what is missing"
+  assert_present "$case_dir/state/task-x1.meta" "tutor-teardown: a refused teardown removed the task record"
+  assert_present "$wt/exercise.txt" "tutor-teardown: a refused teardown discarded the tutor's scratch"
+
+  # Progress without the passed completion gate: refused.
+  printf '%s\n' '# Progress' > "$case_dir/data/task-x1/progress.md"
+  set +e
+  out=$(run_teardown "$case_dir" 2>&1)
+  rc=$?
+  set -e
+  expect_code 1 "$rc" "tutor-teardown: a tutor that has not passed the completion gate must be refused"
+  assert_contains "$out" "tutor task task-x1 has not passed the captain-call completion gate" \
+    "tutor-teardown: the gate refusal did not say why"
+
+  # Progress plus the gate: the scratch copy is returned clean and the row closes.
+  printf '%s\n' 'decisions_reviewed=1' >> "$case_dir/state/task-x1.meta"
+  set +e
+  run_teardown "$case_dir" > "$case_dir/stdout" 2> "$case_dir/stderr"
+  rc=$?
+  set -e
+  expect_code 0 "$rc" "tutor-teardown: a tutor with its progress and the gate should be cleaned up"$'\n'"$(cat "$case_dir/stderr")"
+  [ -z "$(git -C "$wt" status --porcelain --untracked-files=all)" ] \
+    || fail "tutor-teardown: untracked entries remain: $(git -C "$wt" status --porcelain --untracked-files=all)"
+  assert_absent "$wt/exercise.txt" "tutor-teardown: the tutor's scratch survived the return"
+  assert_absent "$case_dir/state/task-x1.meta" "tutor-teardown: the task record survived cleanup"
+  assert_present "$case_dir/data/task-x1/progress.md" "tutor-teardown: cleanup removed the tutor's progress record"
+  [ "$(backlog_row_state "$case_dir")" = "done" ] \
+    || fail "tutor-teardown: the backlog item was not closed: $(backlog_row_state "$case_dir")"
+  pass "a tutor is cleaned up like a pilot, only once its progress record exists and the completion gate passed"
+}
+
 test_ship_nested_clone_is_refused_and_bytes_stay() {
   local case_dir wt rc head before after
   case_dir=$(make_case ship-nested-refuse)
@@ -6924,3 +6976,4 @@ test_persistent_scan_refuses_after_bounded_retries
 test_process_exit_during_identity_lookup_does_not_refuse
 test_run_abort_precedes_process_reap_precedes_worktree_removal
 test_pilot_teardown_requires_artifacts_and_the_completion_gate
+test_tutor_teardown_requires_progress_and_the_completion_gate

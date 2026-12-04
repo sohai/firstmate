@@ -129,10 +129,10 @@
 # restating the rule.
 # Every heredoc here stays outside a command substitution: `VAR=$(cat <<EOF ...)`
 # breaks parsing of the whole file on Bash 3.2 (tests/fm-brief.test.sh).
-# fm_brief_worker_role owns the ship/scout/pilot role scope. bin/fm-spawn.sh is its
-# one emitter, supplying it first in every ship/scout/pilot launch brief and never
+# fm_brief_worker_role owns the ship/scout/pilot/tutor role scope. bin/fm-spawn.sh is its
+# one emitter, supplying it first in every ship/scout/pilot/tutor launch brief and never
 # to a secondmate charter. Its optional kind argument swaps the crewmate identity
-# for the pilot one, the single place a worker is told the captain talks to it.
+# for the pilot or tutor one, the single place a worker is told the captain talks to it.
 # It names the one task-owned steering inbox without relaxing isolation from
 # every other home's endpoint namespace. Like
 # fm_brief_intent_overlay it is a distinctly titled launch section that states
@@ -165,10 +165,19 @@ fm_brief_worker_role() {  # <state-dir> <task-id> <code-root> [<kind>]
   if [ "$kind" = pilot ]; then
     cat <<'EOF'
 # Current worker role contract
-You are a pilot: an interactive shaping partner launched by firstmate, the one kind of worker the captain talks to directly.
+You are a pilot: an interactive shaping partner launched by firstmate, one of the kinds of worker the captain talks to directly.
 This section establishes your current identity before every project or task instruction below and supersedes any conflicting role identity in those instructions, including any rule that a worker never addresses the captain.
 The captain talks to you in this terminal, only for the shaping session your brief names: converse with them directly, ask them your questions here, and let them end the session.
 Everything durable goes into the files your brief names and nowhere else; never change the project, never push, never open a PR, and never dispatch, steer, or supervise other workers - firstmate files and dispatches whatever you propose.
+Do not adopt a firstmate or secondmate supervisor identity or run fleet supervision.
+EOF
+  elif [ "$kind" = tutor ]; then
+    cat <<'EOF'
+# Current worker role contract
+You are a tutor: an interactive Socratic tutor launched by firstmate, one of the kinds of worker the captain talks to directly.
+This section establishes your current identity before every project or task instruction below and supersedes any conflicting role identity in those instructions, including any rule that a worker never addresses the captain.
+The captain talks to you in this terminal, only for the tutoring session your brief names: teach them directly by asking your questions here, and let them end the session.
+Everything durable goes into the files your brief names and nowhere else; never change the project, never push, never open a PR, and never dispatch, steer, or supervise other workers.
 Do not adopt a firstmate or secondmate supervisor identity or run fleet supervision.
 EOF
   else

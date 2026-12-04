@@ -8,7 +8,7 @@ metadata:
 
 # Pilot sessions
 
-A pilot is the one worker the captain talks to directly: an interactive shaping session in its own terminal, run on Claude with Matt Pocock's skills on the explicit model and effort its intake resolves.
+A pilot is one of the two workers the captain talks to directly (a tutor is the other): an interactive shaping session in its own terminal, run on Claude with Matt Pocock's skills on the explicit model and effort its intake resolves.
 `AGENTS.md` hard rule 4 and section 7 own the contract; `bin/fm-brief.sh --pilot` owns the brief the pilot reads; this skill owns the decisions around it.
 A pilot reads the project, interviews the captain, and may research and prototype, but never changes the project, pushes, opens a PR, or dispatches work.
 Everything durable goes into `data/<id>/`, and firstmate turns it into backlog items, glossary terms, and workers when the captain is done.

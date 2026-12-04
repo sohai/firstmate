@@ -1857,28 +1857,110 @@ test_pilot_flags_are_validated_and_refused_elsewhere() {
   pass "fm-brief.sh: --pilot requires a closed-set --approach and refuses the ship-only flags"
 }
 
-# config/brief-include.md still lands last on a pilot brief so its engineering
-# guidance survives, but the pilot's own section explicitly supersedes the rule
-# that a worker never addresses the captain.
-test_pilot_brief_supersedes_the_includes_never_address_rule() {
-  local home config brief talk_line include_line
-  home="$TMP_ROOT/pilot-include-home"
-  config="$home/config"
-  mkdir -p "$config"
-  printf '%s\n' 'Wherever a skill says to ask the user, that person is the captain, whom you never address.' > "$config/brief-include.md"
-  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" pilot-include some-proj --pilot --approach grill-with-docs >/dev/null \
-    || fail "pilot scaffold failed with an include"
-  brief="$home/data/pilot-include/brief.md"
-  assert_grep 'whom you never address' "$brief" "the pilot brief dropped the include's engineering guidance"
-  assert_grep 'that does not apply to you' "$brief" "the pilot brief did not supersede the never-address rule"
-  assert_grep 'that the person a skill asks is the captain whom you never address' "$brief" \
-    "the pilot brief did not name the skill-asks-the-captain translation it supersedes"
-  talk_line=$(grep -n '^# Talking to the captain$' "$brief" | head -n 1 | cut -d: -f1)
-  include_line=$(grep -n '^# Home brief additions$' "$brief" | head -n 1 | cut -d: -f1)
-  [ -n "$talk_line" ] && [ -n "$include_line" ] && [ "$talk_line" -lt "$include_line" ] \
-    || fail "the supersession must precede the include so the include's own deference to other sections applies (talk=$talk_line include=$include_line)"
-  assert_grep 'every other section of this brief takes precedence' "$brief" "the include lost its precedence line on a pilot brief"
-  pass "fm-brief.sh: a pilot brief keeps the home include and supersedes its never-address-the-captain rule"
+# config/brief-include.md still lands last on a pilot or tutor brief so its
+# engineering guidance survives, but that brief's own section explicitly
+# supersedes the rule that a worker never addresses the captain.
+test_interactive_brief_supersedes_the_includes_never_address_rule() {
+  local home config brief talk_line include_line kind
+  for kind in pilot tutor; do
+    home="$TMP_ROOT/$kind-include-home"
+    config="$home/config"
+    mkdir -p "$config"
+    printf '%s\n' 'Wherever a skill says to ask the user, that person is the captain, whom you never address.' > "$config/brief-include.md"
+    if [ "$kind" = pilot ]; then
+      FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$kind-include" some-proj --pilot --approach grill-with-docs >/dev/null \
+        || fail "pilot scaffold failed with an include"
+    else
+      FM_HOME="$home" "$ROOT/bin/fm-brief.sh" "$kind-include" some-proj --tutor >/dev/null \
+        || fail "tutor scaffold failed with an include"
+    fi
+    brief="$home/data/$kind-include/brief.md"
+    assert_grep 'whom you never address' "$brief" "the $kind brief dropped the include's engineering guidance"
+    assert_grep 'that does not apply to you' "$brief" "the $kind brief did not supersede the never-address rule"
+    assert_grep 'that the person a skill asks is the captain whom you never address' "$brief" \
+      "the $kind brief did not name the skill-asks-the-captain translation it supersedes"
+    talk_line=$(grep -n '^# Talking to the captain$' "$brief" | head -n 1 | cut -d: -f1)
+    include_line=$(grep -n '^# Home brief additions$' "$brief" | head -n 1 | cut -d: -f1)
+    [ -n "$talk_line" ] && [ -n "$include_line" ] && [ "$talk_line" -lt "$include_line" ] \
+      || fail "the $kind supersession must precede the include so the include's own deference to other sections applies (talk=$talk_line include=$include_line)"
+    assert_grep 'every other section of this brief takes precedence' "$brief" "the include lost its precedence line on a $kind brief"
+  done
+  pass "fm-brief.sh: a pilot or tutor brief keeps the home include and supersedes its never-address-the-captain rule"
+}
+
+# A tutor brief is the second worker contract that lets the captain talk to the
+# worker directly. It teaches with the vendored socratic-tutor method read by
+# path, keeps the project untouchable, points every durable output at
+# data/<id>/, resumes from saved progress, reports only done or a genuine
+# blocker, and carries the shared worker rules.
+test_tutor_scaffold_states_the_session_contract() {
+  local home brief method
+  home="$TMP_ROOT/tutor-home"
+  method="$ROOT/.agents/skills/tutor-sessions/references/socratic-tutor.md"
+  FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$ROOT/bin/fm-brief.sh" tutor-1 some-proj --tutor >/dev/null \
+    || fail "tutor scaffold failed"
+  brief="$home/data/tutor-1/brief.md"
+  assert_grep 'This is a TUTOR task: an interactive Socratic tutoring session with the captain, not a delivery.' "$brief" \
+    "tutor brief did not carry its contract line"
+  assert_grep "$method" "$brief" "tutor brief did not name the vendored method by path"
+  [ -f "$method" ] || fail "the vendored socratic-tutor method the tutor brief names is missing"
+  assert_grep 'read that file in full and follow it as your method' "$brief" "tutor brief did not tell the tutor to follow the method"
+  assert_grep 'Where it conflicts with this brief, this brief wins.' "$brief" "tutor brief did not outrank the vendored method"
+  assert_grep 'intent guard is already satisfied' "$brief" "tutor brief did not settle the method's intent guard"
+  assert_grep 'report blocked to firstmate rather than improvising a method' "$brief" "tutor brief did not report a missing method"
+  assert_no_grep 'mattpocock-skills' "$brief" "tutor brief named a Matt Pocock skill"
+  assert_no_grep 'Pilot approach:' "$brief" "tutor brief carried a pilot approach"
+  assert_no_grep 'typed slash command' "$brief" "tutor brief waits for a slash command nothing sends"
+  assert_grep "The captain will talk to you directly in this terminal" "$brief" \
+    "tutor brief did not tell the tutor the captain talks to it"
+  assert_grep 'Ask teaching questions in plain text, never as a multiple-choice prompt' "$brief" \
+    "tutor brief let teaching questions hand the captain the answer"
+  assert_grep "Never change the project" "$brief" "tutor brief did not forbid changing the project"
+  assert_grep "never open a PR, and never dispatch" "$brief" "tutor brief did not forbid PRs and dispatch"
+  assert_grep "$home/data/tutor-1/progress.md" "$brief" "tutor brief did not place progress.md under data/<id>/"
+  assert_grep "$home/data/tutor-1/notes.md" "$brief" "tutor brief did not place notes.md under data/<id>/"
+  assert_grep "$home/data/tutor-1/open-questions.md" "$brief" "tutor brief did not place open-questions.md under data/<id>/"
+  assert_grep 'Evidence (for each subskill, what the captain actually demonstrated' "$brief" \
+    "tutor progress record did not keep the evidence behind each level"
+  assert_grep "On every launch and relaunch, first look in that directory: if \`progress.md\` already sits there" "$brief" \
+    "tutor brief did not resume from saved progress"
+  assert_grep 'rather than rerunning the diagnostic' "$brief" "tutor brief reran the diagnostic on resume"
+  assert_grep "on \"save state\", bring \`progress.md\` fully up to date" "$brief" "tutor brief did not map save state to its progress record"
+  assert_grep "States: done, blocked." "$brief" "tutor brief did not limit its status states"
+  assert_grep "never a progress or waiting line" "$brief" "tutor brief did not forbid waiting status lines"
+  assert_grep "an idle prompt waiting on the captain is the healthy state" "$brief" \
+    "tutor brief did not declare the idle prompt healthy"
+  assert_grep "Never administer infrastructure that every lane shares" "$brief" "tutor brief lost the shared infrastructure rule"
+  assert_grep "Never start a shell command with \`cd\`" "$brief" "tutor brief lost the leading-cd rule"
+  assert_grep "$ROOT/.agents/skills/captain-hold-lifecycle/SKILL.md" "$brief" "tutor brief did not load the completion gate"
+  assert_grep '# Firstmate instruction inbox' "$brief" "tutor brief lost the steering inbox section"
+  assert_no_grep 'This is a SCOUT task' "$brief" "tutor brief carried the scout contract"
+  assert_no_grep 'This is a PILOT task' "$brief" "tutor brief carried the pilot contract"
+  assert_no_grep 'Delivery contract: mode=' "$brief" "tutor brief carried a delivery contract"
+  pass "fm-brief.sh: --tutor scaffolds the interactive tutoring contract around the vendored method"
+}
+
+# A tutor takes no approach and refuses the ship-only flags, exactly like a pilot.
+test_tutor_flags_are_refused_where_they_do_not_apply() {
+  local home out rc
+  home="$TMP_ROOT/tutor-flags-home"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" tutor-approach some-proj --tutor --approach grill-me 2>&1); rc=$?
+  expect_code 1 "$rc" "--approach on a tutor brief"
+  assert_contains "$out" "--approach applies only to pilot briefs" "--approach on a tutor brief was not refused"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" tutor-mode some-proj --tutor --mode direct-PR 2>&1); rc=$?
+  expect_code 1 "$rc" "--mode on a tutor brief"
+  assert_contains "$out" "--mode applies only to ship briefs" "--mode on a tutor brief was not refused"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" tutor-prefix some-proj --tutor --branch-prefix fix/ 2>&1); rc=$?
+  expect_code 1 "$rc" "--branch-prefix on a tutor brief"
+  assert_contains "$out" "--branch-prefix applies only to ship briefs" "--branch-prefix on a tutor brief was not refused"
+  out=$(FM_HOME="$home" "$ROOT/bin/fm-brief.sh" tutor-consent some-proj --tutor --upstream-consent github.com/o/r 2>&1); rc=$?
+  expect_code 1 "$rc" "--upstream-consent on a tutor brief"
+  assert_contains "$out" "--upstream-consent applies only to ship briefs" "--upstream-consent on a tutor brief was not refused"
+  assert_absent "$home/data/tutor-approach" "a refused tutor scaffold left a partial brief directory behind"
+  FM_HOME="$home" "$ROOT/bin/fm-brief.sh" tutor-base some-proj --tutor --base-branch release/1 >/dev/null \
+    || fail "a tutor brief refused --base-branch"
+  assert_grep "Base branch: release/1" "$home/data/tutor-base/brief.md" "a tutor brief did not record its base branch"
+  pass "fm-brief.sh: --tutor takes no approach and refuses the ship-only flags"
 }
 
 test_script_parses
@@ -1926,4 +2008,6 @@ test_branch_prefix_command_is_shell_safe
 test_crewmate_scaffolds_forbid_pool_administration
 test_pilot_scaffold_states_the_session_contract
 test_pilot_flags_are_validated_and_refused_elsewhere
-test_pilot_brief_supersedes_the_includes_never_address_rule
+test_interactive_brief_supersedes_the_includes_never_address_rule
+test_tutor_scaffold_states_the_session_contract
+test_tutor_flags_are_refused_where_they_do_not_apply

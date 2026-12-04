@@ -28,10 +28,10 @@
 # from byte 0, preferring a bounded duplicate over a lost event.
 #
 # There are four documented exceptions. The absorb classification
-# (crew_absorb_class and its working/paused wrappers) is NOT a pure status-file
-# read: it reuses bin/fm-crew-state.sh, which may make a bounded no-mistakes call,
-# to decide whether a crew that just stopped its turn or went stale is working,
-# deliberately paused, or neither. Callers run it ONLY on no-verb signal handling
+# is NOT a pure status-file read: it can probe the backend on an interactive
+# turn-end, or reuse bin/fm-crew-state.sh to decide whether a crew is working,
+# deliberately paused, or neither. The state reader may make a bounded
+# no-mistakes call. Callers run it ONLY on no-verb signal handling
 # and first sighting of a stale hash, never on every wake, so the per-wake triage
 # stays cheap. status_open_decisions_incremental (see "incremental (cursor-backed)
 # open-decisions fold" below) also writes: it persists a per-status-file byte
@@ -660,7 +660,7 @@ status_event_recorded() {  # <status-file> <new-status-line>
 # statement of the status-fold contract that fixes this - a needs-decision/blocked
 # line OPENS a keyed decision, and an explicit resolution or a verified
 # captain-held backlog transfer referencing that key CLOSES it.
-# Ship/scout/pilot terminal declarations supersede stale log decisions; a secondmate's
+# Ship/scout/pilot/tutor terminal declarations supersede stale log decisions; a secondmate's
 # terminal event may describe other work and cannot close an unrelated decision.
 # Who WRITES the closing line is owned elsewhere: the answering firstmate closes
 # at answer time through fm-send's --resolve-key (bin/fm-send.sh header), and a
@@ -923,6 +923,13 @@ _fm_is_pending_reply_escalation() {  # <key> <note>
   esac
 }
 
+# A pilot or tutor is an interactive session the captain holds directly in its
+# own terminal, so its idle prompt is the healthy resting state rather than a stall.
+fm_kind_is_interactive() {  # <kind>
+  case "$1" in pilot|tutor) return 0 ;; esac
+  return 1
+}
+
 _fm_status_kind() {
   local meta=${1%.status}.meta kind=${2:-} line
   if [ -z "$kind" ]; then
@@ -932,7 +939,7 @@ _fm_status_kind() {
     done < "$meta"
     kind=${kind:-ship}
   fi
-  case "$kind" in ship|scout|pilot|secondmate) printf '%s' "$kind" ;; *) printf unknown ;; esac
+  case "$kind" in ship|scout|pilot|tutor|secondmate) printf '%s' "$kind" ;; *) printf unknown ;; esac
 }
 
 # Print <value>, or assign it to <out-var> without its trailing newlines, which
@@ -988,7 +995,7 @@ _fm_decision_fold_action() {  # <status-line> <resolve-verb> <held-verb> <kind>
   case "$__fm_fa_unstamped" in
     *:*)
       case "$_FM_FOLD_VERB:$4" in
-        done:ship|done:scout|done:pilot|failed:ship|failed:scout|failed:pilot) _FM_FOLD_ACTION=clear; return 0 ;;
+        done:ship|done:scout|done:pilot|done:tutor|failed:ship|failed:scout|failed:pilot|failed:tutor) _FM_FOLD_ACTION=clear; return 0 ;;
       esac
       ;;
   esac
@@ -1265,7 +1272,7 @@ status_key_closing_verb() {  # <status-file> <key>
   while IFS= read -r line || [ -n "$line" ]; do
     status_line_verb "$line" event
     case "$event:$kind" in
-      done:ship|done:scout|done:pilot|failed:ship|failed:scout|failed:pilot) ;;
+      done:ship|done:scout|done:pilot|done:tutor|failed:ship|failed:scout|failed:pilot|failed:tutor) ;;
       *)
         case "$event" in
           needs-decision|blocked|"$resolve"|"$held") ;;
@@ -3183,6 +3190,28 @@ $chunk
 EOF
   return 0
 }
+
+# A bare interactive turn-end is routine while the recorded agent is alive.
+# This needs only liveness, so harnesses without a semantic busy source can
+# still let the captain continue in the pane. Other backends keep their
+# existing working/paused proof when they cannot answer the liveness probe.
+_fm_interactive_turn_end_routine() {  # <task-id> <meta-file>
+  local task=$1 meta=$2 backend target
+  if ! declare -F fm_backend_agent_state >/dev/null 2>&1; then
+    # shellcheck source=bin/fm-backend.sh
+    . "$_FM_CLASSIFY_LIB_DIR/fm-backend.sh" || return 1
+  fi
+  if target=$(fm_backend_target_of_meta "$meta"); then
+    backend=$(fm_backend_of_meta "$meta")
+    case "$(fm_backend_agent_state "$backend" "$target" 2>/dev/null)" in
+      alive) return 0 ;;
+      dead|missing) return 1 ;;
+    esac
+  fi
+  case "$(crew_absorb_class "$task")" in working|paused) return 0 ;; esac
+  return 1
+}
+
 signal_crew_provably_working() {  # <file> ...
   local f base dir task seen=""
   for f in "$@"; do
@@ -3207,15 +3236,11 @@ signal_crew_provably_working() {  # <file> ...
       watcher_checkpoint || return 1
     fi
     seen="$seen $task"
-    # A bare turn-end from a pilot is its agent asking the captain something and
-    # resting at the prompt, which is healthy by design; fm-crew-state.sh reports
-    # a live idle pilot as paused, and any other verdict (dead, unreadable)
-    # still surfaces. The pilot's own .status lines never reach this branch as
-    # absorbable because done and blocked are captain-relevant spans.
+    # Done and blocked status spans surface independently of bare turn ends.
     case "$base" in
       *.turn-ended)
-        if [ "$(grep '^kind=' "$dir/$task.meta" 2>/dev/null | tail -1 | cut -d= -f2-)" = pilot ]; then
-          case "$(crew_absorb_class "$task")" in working|paused) continue ;; esac
+        if fm_kind_is_interactive "$(grep '^kind=' "$dir/$task.meta" 2>/dev/null | tail -1 | cut -d= -f2-)"; then
+          _fm_interactive_turn_end_routine "$task" "$dir/$task.meta" && continue
           return 1
         fi
         ;;

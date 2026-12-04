@@ -210,9 +210,9 @@ fm_backend_rex_local_server_ensure() {
 
 # Rex raises a desktop notification for any program that emits an explicit
 # terminal notification, on top of the program-status alerts it derives from
-# OSC 7501. Only a pilot, the one worker the captain talks to directly, should
+# OSC 7501. Only a pilot or tutor, the workers the captain talks to directly, should
 # raise it, so spawn mutes the harness's own notification for every other kind
-# and enables it explicitly for a pilot. A Claude secondmate takes the same
+# and enables it explicitly for those two. A Claude secondmate takes the same
 # setting from its home's .claude/settings.local.json instead, because its
 # launch settings come from a generated per-task file.
 
@@ -221,7 +221,7 @@ fm_backend_rex_local_server_ensure() {
 # included). `ghostty` selects Claude's OSC 777 channel and does not require
 # the Ghostty app.
 fm_backend_rex_claude_notification_settings() {
-  if [ "${1:-}" = pilot ]; then
+  if [ "${1:-}" = pilot ] || [ "${1:-}" = tutor ]; then
     printf '%s' ',"preferredNotifChannel":"ghostty"'
   else
     printf '%s' ',"preferredNotifChannel":"notifications_disabled"'
@@ -232,7 +232,7 @@ fm_backend_rex_claude_notification_settings() {
 # to a launch (leading space included), with osc9 the explicit transport Rex
 # supports.
 fm_backend_rex_codex_notification_flags() {
-  if [ "${1:-}" = pilot ]; then
+  if [ "${1:-}" = pilot ] || [ "${1:-}" = tutor ]; then
     printf '%s' " -c tui.notifications=true -c 'tui.notification_method=\"osc9\"'"
   else
     printf '%s' ' -c tui.notifications=false'

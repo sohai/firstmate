@@ -93,7 +93,9 @@
 # holds at least one of the artifacts a session produces (map.md, spec.md, or
 # decisions.md) and the same completion gate passes. The backlog item closes with no
 # artifact link, and data/<task-id>/ is kept.
-# A scratch copy (kind=scout or kind=pilot) and a --force run discard untracked content.
+# A tutor task (kind=tutor, the interactive Socratic tutoring session) is carved
+# out exactly like a pilot, with data/<task-id>/progress.md as its required artifact.
+# A scratch copy (kind=scout, pilot, or tutor) and a --force run discard untracked content.
 # Treehouse's return resets with `git clean -fd`, which never deletes a nested
 # git repository, so the pool slot stays dirty and later checkouts skip it.
 # Before that return, teardown runs `git clean -ffdq` in the copy, and a forced
@@ -1848,12 +1850,19 @@ work_is_landed() {
   content_in_default
 }
 
-# The artifact that proves a pilot session produced something: the map for a
-# wayfinder, else the spec, else the decisions record. Prints its file name and
-# fails when the session left none of them.
-pilot_primary_artifact() {
+# The artifact that proves an interactive session produced something: for a
+# pilot, the map for a wayfinder, else the spec, else the decisions record; for a
+# tutor, its progress record. Prints its file name and fails when the session
+# left none of them.
+interactive_session_artifacts() {
+  case "$KIND" in
+    tutor) printf '%s' progress.md ;;
+    *) printf '%s' 'map.md spec.md decisions.md' ;;
+  esac
+}
+interactive_primary_artifact() {
   local name
-  for name in map.md spec.md decisions.md; do
+  for name in $(interactive_session_artifacts); do
     if [ -f "$DATA/$ID/$name" ]; then
       printf '%s' "$name"
       return 0
@@ -1865,7 +1874,7 @@ pilot_primary_artifact() {
 # The completion links this teardown already holds locally. A retained scout
 # keeps its report as the held deliverable, while a force-closed scout is
 # recorded as discarded with no report. A pilot's deliverable is its map, spec,
-# or decisions record (no link). A local-only ship lands on local main, and
+# or decisions record, and a tutor's is its progress record (no link). A local-only ship lands on local main, and
 # every other ship carries the PR recorded on its own record.
 BACKLOG_DONE_ARGS=()
 backlog_done_args() {
@@ -1885,9 +1894,9 @@ backlog_done_args() {
         BACKLOG_DONE_ARGS=(--report "$data_relative/$ID/report.md")
       fi
       ;;
-    pilot)
+    pilot|tutor)
       # tasks-axi links only a data/<id>/report.md as a report and the pending-close
-      # validator accepts no other artifact argument, so a pilot closes with no
+      # validator accepts no other artifact argument, so a pilot or tutor closes with no
       # link; its artifacts stay under data/<id>/.
       ;;
     *)
@@ -2254,7 +2263,7 @@ validate_worktree_teardown_safety() {
   [ -d "$WT" ] || return 0
   [ "$FORCE" != "--force" ] || return 0
   case "$KIND" in
-    secondmate|scout|pilot) return 0 ;;
+    secondmate|scout|pilot|tutor) return 0 ;;
   esac
 
   read_worktree_dirt || return
@@ -3820,15 +3829,18 @@ if [ "$KIND" = secondmate ] && [ "$FORCE" = "--force" ]; then
   cleanup_firstmate_home_children "$HOME_PATH" || exit $?
 fi
 
-if [ "$KIND" = pilot ] && [ "$FORCE" != "--force" ]; then
-  if ! pilot_primary_artifact >/dev/null; then
-    echo "REFUSED: pilot task $ID has no map.md, spec.md, or decisions.md under $DATA/$ID/." >&2
-    echo "Those files are the work product. Have the pilot write them, or use --force after explicit discard approval." >&2
+if { [ "$KIND" = pilot ] || [ "$KIND" = tutor ]; } && [ "$FORCE" != "--force" ]; then
+  if ! interactive_primary_artifact >/dev/null; then
+    case "$KIND" in
+      tutor) echo "REFUSED: tutor task $ID has no progress.md under $DATA/$ID/." >&2 ;;
+      *) echo "REFUSED: pilot task $ID has no map.md, spec.md, or decisions.md under $DATA/$ID/." >&2 ;;
+    esac
+    echo "Those files are the work product. Have the $KIND write them, or use --force after explicit discard approval." >&2
     exit 1
   fi
   if ! FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_DATA_OVERRIDE="$DATA" \
       FM_CONFIG_OVERRIDE="$CONFIG" "$SCRIPT_DIR/fm-captain-hold.sh" verify "$ID" >/dev/null; then
-    echo "REFUSED: pilot task $ID has not passed the captain-call completion gate." >&2
+    echo "REFUSED: $KIND task $ID has not passed the captain-call completion gate." >&2
     echo "Inventory its open questions through bin/fm-captain-hold.sh before teardown." >&2
     exit 1
   fi
@@ -3887,7 +3899,7 @@ if [ -n "$X_REQUEST" ]; then
   echo "warning: task $ID still carries an unreconciled Relay request link ($X_REQUEST) on its task record." >&2
 fi
 
-if [ "$BACKEND" = orca ] && [ "$KIND" != scout ] && [ "$KIND" != pilot ] && [ "$KIND" != secondmate ] && [ "$FORCE" != "--force" ]; then
+if [ "$BACKEND" = orca ] && [ "$KIND" != scout ] && [ "$KIND" != pilot ] && [ "$KIND" != tutor ] && [ "$KIND" != secondmate ] && [ "$FORCE" != "--force" ]; then
   if ! inspectable_git_worktree "$WT"; then
     echo "REFUSED: Orca ship task $ID has no inspectable git worktree at ${WT:-<missing>}." >&2
     echo "Cannot verify dirty or unlanded work; restore the worktree path or get explicit OK to discard, then --force." >&2
@@ -4196,10 +4208,10 @@ elif [ -d "$WT" ] && [ "$KIND" != secondmate ]; then
   # the project. teardown_treehouse_return tolerates transient and stale git locks
   # left by a killed crew process; see the script header for retry and stale-lock proof.
   post_lock_cleanup_check=
-  if [ "$FORCE" != "--force" ] && [ "$KIND" != scout ] && [ "$KIND" != pilot ] && [ "$KIND" != secondmate ]; then
+  if [ "$FORCE" != "--force" ] && [ "$KIND" != scout ] && [ "$KIND" != pilot ] && [ "$KIND" != tutor ] && [ "$KIND" != secondmate ]; then
     post_lock_cleanup_check=validate_worktree_teardown_safety
   fi
-  if [ "$KIND" = scout ] || [ "$KIND" = pilot ] || [ "$FORCE" = "--force" ]; then
+  if [ "$KIND" = scout ] || [ "$KIND" = pilot ] || [ "$KIND" = tutor ] || [ "$FORCE" = "--force" ]; then
     teardown_scrub_scratch_copy "$WT" || exit 1
   fi
   wt_pool_slot=0
@@ -4377,7 +4389,7 @@ else
 fi
 fm_lock_release "$META_LOCK"
 META_LOCK_HELD=0
-if [ "$KIND" != scout ] && [ "$KIND" != pilot ] && [ "$KIND" != secondmate ] && [ "$MODE" != local-only ]; then
+if [ "$KIND" != scout ] && [ "$KIND" != pilot ] && [ "$KIND" != tutor ] && [ "$KIND" != secondmate ] && [ "$MODE" != local-only ]; then
   "$FM_ROOT/bin/fm-fleet-sync.sh" "$PROJ" || true
 fi
 # A secondmate retirement may remove the home containing an overridden control

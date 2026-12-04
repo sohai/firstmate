@@ -787,6 +787,35 @@ test_relaunch_requires_a_note_for_a_ship_task() {
   pass "fm-control relaunch: a ship task refuses without the progress note its replacement needs"
 }
 
+# A tutor keeps its conversation only in data/<id>/progress.md, so a relaunch
+# needs the progress note like any worker, keeps the tutor role, and hands the
+# replacement the brief whose first durable step resumes from that record.
+test_tutor_relaunch_requires_a_note_and_resumes_from_its_progress() {
+  local dir out rc brief launch_brief id=rl3t
+  dir=$(new_case tutor-relaunch "$id")
+  add_ship_task "$dir" "$id" claude
+  rm -f "$dir/home/data/$id/brief.md"
+  FM_HOME="$dir/home" "$BRIEF" "$id" firstmate --tutor >/dev/null || fail "tutor scaffold failed"
+  brief="$dir/home/data/$id/brief.md"
+  perl -0pi -e 's/\{TASK\}/Teach me how the wake queue works./; s/\{FIRSTMATE_SPEC\}/Host the session in the firstmate repository./' "$brief"
+  sed -i.bak -e 's/^kind=ship$/kind=tutor/' -e '/^mode=/d' -e '/^yolo=/d' "$dir/home/state/$id.meta" && rm -f "$dir/home/state/$id.meta.bak"
+  out=$(run_control "$dir" "$id" relaunch); rc=$?
+  expect_code 1 "$rc" "a tutor relaunch without a note should refuse"
+  assert_contains "$out" "relaunch of a tutor task requires --note" "the tutor refusal should name the missing note"
+  [ "$(cat "$dir/fake/command")" = claude ] || fail "a refused tutor relaunch must not stop the agent"
+  out=$(run_control "$dir" "$id" relaunch --note "the captain reached 3/5 on wake ordering"); rc=$?
+  expect_code 0 "$rc" "a tutor relaunch with a note should succeed"$'\n'"$out"
+  assert_grep "## Progress note" "$brief" "the tutor note should be a dated section in the instructions"
+  assert_grep "the captain reached 3/5 on wake ordering" "$brief" "the tutor note should reach the replacement"
+  assert_grep "if \`progress.md\` already sits there you are continuing an earlier sitting" "$brief" \
+    "the relaunched tutor lost its resume-from-progress step"
+  launch_brief="$dir/home/data/$id/launch-brief.md"
+  assert_grep "You are a tutor: an interactive Socratic tutor launched by firstmate" "$launch_brief" \
+    "the relaunched tutor did not keep the tutor role"
+  assert_grep "kind=tutor" "$dir/home/state/$id.meta" "the relaunch did not keep kind=tutor"
+  pass "fm-control relaunch: a tutor needs the progress note, keeps its role, and resumes from its progress record"
+}
+
 # --- 2. harness switch -------------------------------------------------------
 
 test_harness_switch_moves_the_record_and_clears_prior_wiring() {
@@ -3406,6 +3435,7 @@ test_disabled_relaunch_clears_prior_trace_context
 test_relaunch_appends_the_progress_note_to_the_instructions
 test_relaunch_note_inbox_listing_is_safe_on_empty_inbox
 test_relaunch_requires_a_note_for_a_ship_task
+test_tutor_relaunch_requires_a_note_and_resumes_from_its_progress
 test_harness_switch_moves_the_record_and_clears_prior_wiring
 test_refused_relaunch_onto_polytoken_keeps_the_project_hook_layer
 test_refused_polytoken_profile_leaves_the_running_agent

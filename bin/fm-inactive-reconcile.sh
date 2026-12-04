@@ -437,11 +437,11 @@ terminal_outcome_corroborated() { # <state> <last-status-line> <state-line>
 # fm_dod_ready_note_url, naming a GitHub-shaped or fm_pr_url_parse forge URL,
 # and it also replaces a recorded PR the status log named
 # (fm_dod_status_names_pr); a recorded PR the log never named stays.
-# A scout or pilot never delivers a PR, so it never carries one.
+# A scout, pilot, or tutor never delivers a PR, so it never carries one.
 pr_for_task() { # <meta> <terminal-line> <status-file>
   local meta=$1 terminal=$2 status=$3 value ready=
   local github_shape='^https?://[^[:space:])"]+/pull/[0-9]+$'
-  case "$(meta_field "$meta" kind)" in scout|pilot) return 0 ;; esac
+  case "$(meta_field "$meta" kind)" in scout|pilot|tutor) return 0 ;; esac
   value=$(meta_field "$meta" pr)
   if [ ! -e "${FM_CONFIG_OVERRIDE:-$FM_HOME/config}/pr-register-scan" ]; then
     if [ -z "$value" ] && [ -n "$terminal" ]; then
