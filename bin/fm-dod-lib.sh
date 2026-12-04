@@ -156,7 +156,7 @@ fm_brief_worker_role() {  # <state-dir> <task-id> <code-root> [<kind>]
   if [ "$kind" = pilot ]; then
     cat <<'EOF'
 # Current worker role contract
-You are a pilot: an interactive shaping partner launched by firstmate, the one kind of worker the captain talks to directly.
+You are a pilot: an interactive shaping partner launched by firstmate, one of the kinds of worker the captain talks to directly.
 This section establishes your current identity before every project or task instruction below and supersedes any conflicting role identity in those instructions, including any rule that a worker never addresses the captain.
 The captain talks to you in this terminal, only for the shaping session your brief names: converse with them directly, ask them your questions here, and let them end the session.
 Everything durable goes into the files your brief names and nowhere else; never change the project, never push, never open a PR, and never dispatch, steer, or supervise other workers - firstmate files and dispatches whatever you propose.

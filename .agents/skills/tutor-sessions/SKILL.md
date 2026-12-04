@@ -31,6 +31,7 @@ When the topic has no project behind it, host the tutor in the firstmate reposit
    Without a dispatch file, choose an explicit model and effort under section 4's effort policy; a tutor needs no Claude plugin, so it may run on any verified interactive harness.
 4. Load `harness-adapters`, then spawn with `bin/fm-spawn.sh <id> <project-dir> --tutor --harness <harness> --model <model> --effort <effort>`, taking no delivery flags.
    With a dispatch file, spawn refuses a tutor that lacks any of the three, exactly as it refuses a pilot.
+   When the home declares `config/claude-accounts` or `config/codex-accounts`, a Claude or Codex tutor also passes `--account <entry>`, chosen under `quota-array-dispatch` like any worker's.
 5. Tell the captain which terminal tab the tutor is in and that they can switch to it and start; its first move is a short diagnostic.
    A tutor, like any worker, takes a worktree place against `config/project-capacity`.
 
@@ -38,7 +39,8 @@ When the topic has no project behind it, host the tutor in the firstmate reposit
 
 A tutor waiting at its prompt for the captain is healthy: do not steer it, read its chat, or act on its silence.
 It appends a status line only for `done` (naming its artifact paths) or a genuine `blocked`; answer a blocker like any worker's.
-A tutor whose agent has exited or crashed is still reported; recover it through `stuck-crewmate-recovery` and relaunch with `bin/fm-control.sh <id> relaunch --note "..."`, which resumes from its `data/<id>/progress.md` because the tutor's brief starts every launch by reading it.
+A tutor whose agent has exited or crashed is still reported; recover it exactly as a crashed pilot, through `stuck-crewmate-recovery` and then `bin/fm-control.sh <id> relaunch --note "..."`, which resumes from its `data/<id>/progress.md` because the tutor's brief starts every launch by reading it.
+On T3 Code there is no relaunch: follow that skill's T3 thread recovery instead.
 When the captain changes or adds an ask mid-session, append their words to the brief's `## Captain's intent` as `AGENTS.md` section 7 says; they are already telling the tutor directly.
 
 ## When it reports done
