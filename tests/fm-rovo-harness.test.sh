@@ -184,7 +184,7 @@ run_spawn() {
   shift 6
   case "${1:-}" in
     --tutor) ;;
-    *) set -- --mode no-mistakes --yolo off "$@" ;;
+    *) set -- --harness rovo --mode no-mistakes --yolo off "$@" ;;
   esac
   HOME="$home" FM_ROOT_OVERRIDE='' FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
@@ -290,13 +290,6 @@ test_rovo_tutor_receives_skills_grant() {
   read_spawn_record "$rec"
   printf '\nThis is a TUTOR task: an interactive Socratic tutoring session with the captain, not a delivery.\n' \
     >> "$HOME_DIR/data/$id/brief.md"
-
-  out=$(run_spawn "$CASE_DIR" "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" \
-    --tutor --harness 'rovo run --yolo')
-  rc=$?
-  expect_code 1 "$rc" "a raw Rovo tutor command should be refused"$'\n'"$out"
-  assert_contains "$out" "Rovo tutors require the standard adapter" "raw Rovo tutor refusal lacked its reason"
-  assert_absent "$HOME_DIR/state/$id.meta" "refusing a raw Rovo tutor wrote task metadata"
 
   out=$(run_spawn "$CASE_DIR" "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" --tutor)
   rc=$?

@@ -359,8 +359,8 @@
 #   scaffolded by bin/fm-brief.sh --tutor and governed by the tutor-sessions skill): it
 #   is handled exactly like a pilot except that it needs no approach invocation, so with
 #   no harness argument it uses the crew harness. The harness must be verified
-#   for tutors and the brief must carry the tutor contract line. Rovo tutors
-#   require the standard adapter. Batch dispatch refuses --pilot and --tutor, because
+#   for tutors and the brief must carry the tutor contract line.
+#   Batch dispatch refuses --pilot and --tutor, because
 #   each is one conversation with the captain. --secondmate records kind=secondmate and launches in a
 #   provisioned firstmate home; the default is kind=ship.
 #   Before a secondmate launch, the home is fast-forwarded to the primary's
@@ -3315,10 +3315,6 @@ esac
 if { [ "$KIND" = pilot ] || [ "$KIND" = tutor ]; } &&
    ! fm_control_harness_supports_kind "$HARNESS" "$KIND"; then
   echo "error: '$HARNESS' is not verified to run a $KIND task" >&2
-  exit 1
-fi
-if [ "$KIND" = tutor ] && [ "$HARNESS" = rovo ] && [ "$RAW_LAUNCH" -eq 1 ]; then
-  echo "error: Rovo tutors require the standard adapter to access the teaching method; pass --harness rovo" >&2
   exit 1
 fi
 
@@ -7721,7 +7717,7 @@ if [ "$KEEP_AI_TRAILERS" = 1 ]; then
 else
   LAUNCH=${LAUNCH//__CLAUDEATTRIBUTION__/,'"attribution":{"commit":"","pr":"","sessionUrl":false}'}
 fi
-if [ "$HARNESS" = rovo ] && [ "$RAW_LAUNCH" -eq 0 ]; then
+if [ "$HARNESS" = rovo ]; then
   ROVOCONFIGOVERRIDE=$(rovo_config_override_flag "$EFFORT" "$DATA" "$STATE" "$FM_ROOT" "$ID") || {
     echo "error: could not resolve the task and skills paths for rovo's allowedExternalPaths grant" >&2
     exit 1
