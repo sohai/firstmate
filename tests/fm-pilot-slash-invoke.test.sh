@@ -51,7 +51,7 @@ pass 'pilot refuses an unsupported backend before delivery'
 rm -f "$READY_FILE"
 SEND_RC=0
 WAIT_COUNT=4
-FM_PILOT_READY_TIMEOUT=0
+export FM_PILOT_READY_TIMEOUT=0
 out=$(fm_pilot_invoke grill-me tmux pane claude pilot "$TMP_ROOT" label 2>&1); rc=$?
 unset FM_PILOT_READY_TIMEOUT WAIT_COUNT
 [ "$(grep -c '^wait$' "$LOG")" = 4 ] || fail 'long first turn was not exercised'

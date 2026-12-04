@@ -18,6 +18,7 @@ fm_pilot_validate() { # <approach> <harness> <raw-launch> <backend>
 }
 
 fm_pilot_send() { # <id> <slash-command>
+  # shellcheck disable=SC2153 # STATE and CONFIG are set by the sourcing fm-spawn.sh.
   FM_HOME="$FM_HOME" FM_STATE_OVERRIDE="$STATE" FM_CONFIG_OVERRIDE="$CONFIG" \
     "$SCRIPT_DIR/fm-send.sh" "$1" "$2"
 }
