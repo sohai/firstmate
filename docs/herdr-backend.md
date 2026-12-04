@@ -552,7 +552,7 @@ Other     *
 
 ### Tags and status order
 
-For each ship and scout task recorded in the home with Herdr endpoint metadata, Firstmate reports display-only metadata tokens under the source `firstmate`:
+For each ship, scout, pilot, and tutor task recorded in the home with Herdr endpoint metadata, Firstmate reports display-only metadata tokens under the source `firstmate`:
 
 | Token | On | Value |
 | --- | --- | --- |

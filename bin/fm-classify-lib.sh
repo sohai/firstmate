@@ -28,10 +28,10 @@
 # from byte 0, preferring a bounded duplicate over a lost event.
 #
 # There are four documented exceptions. The absorb classification
-# (crew_absorb_class and its working/paused wrappers) is NOT a pure status-file
-# read: it reuses bin/fm-crew-state.sh, which may make a bounded no-mistakes call,
-# to decide whether a crew that just stopped its turn or went stale is working,
-# deliberately paused, or neither. Callers run it ONLY on no-verb signal handling
+# is NOT a pure status-file read: it can probe the backend on an interactive
+# turn-end, or reuse bin/fm-crew-state.sh to decide whether a crew is working,
+# deliberately paused, or neither. The state reader may make a bounded
+# no-mistakes call. Callers run it ONLY on no-verb signal handling
 # and first sighting of a stale hash, never on every wake, so the per-wake triage
 # stays cheap. status_open_decisions_incremental (see "incremental (cursor-backed)
 # open-decisions fold" below) also writes: it persists a per-status-file byte
@@ -3016,6 +3016,28 @@ $chunk
 EOF
   return 0
 }
+
+# A bare interactive turn-end is routine while the recorded agent is alive.
+# This needs only liveness, so harnesses without a semantic busy source can
+# still let the captain continue in the pane. Other backends keep their
+# existing working/paused proof when they cannot answer the liveness probe.
+_fm_interactive_turn_end_routine() {  # <task-id> <meta-file>
+  local task=$1 meta=$2 backend target
+  if ! declare -F fm_backend_agent_state >/dev/null 2>&1; then
+    # shellcheck source=bin/fm-backend.sh
+    . "$_FM_CLASSIFY_LIB_DIR/fm-backend.sh" || return 1
+  fi
+  if target=$(fm_backend_target_of_meta "$meta"); then
+    backend=$(fm_backend_of_meta "$meta")
+    case "$(fm_backend_agent_state "$backend" "$target" 2>/dev/null)" in
+      alive) return 0 ;;
+      dead|missing) return 1 ;;
+    esac
+  fi
+  case "$(crew_absorb_class "$task")" in working|paused) return 0 ;; esac
+  return 1
+}
+
 signal_crew_provably_working() {  # <file> ...
   local f base dir task seen=""
   for f in "$@"; do
@@ -3037,15 +3059,11 @@ signal_crew_provably_working() {  # <file> ...
     esac
     case " $seen " in *" $task "*) continue ;; esac
     seen="$seen $task"
-    # A bare turn-end from a pilot or tutor is its agent asking the captain
-    # something and resting at the prompt, which is healthy by design;
-    # fm-crew-state.sh reports a live idle one as paused, and any other verdict
-    # (dead, unreadable) still surfaces. Its own .status lines never reach this
-    # branch as absorbable because done and blocked are captain-relevant spans.
+    # Done and blocked status spans surface independently of bare turn ends.
     case "$base" in
       *.turn-ended)
         if fm_kind_is_interactive "$(grep '^kind=' "$dir/$task.meta" 2>/dev/null | tail -1 | cut -d= -f2-)"; then
-          case "$(crew_absorb_class "$task")" in working|paused) continue ;; esac
+          _fm_interactive_turn_end_routine "$task" "$dir/$task.meta" && continue
           return 1
         fi
         ;;

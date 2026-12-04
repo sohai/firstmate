@@ -24,9 +24,9 @@
 #   It offers the Lavish review loop only when `fm-bootstrap.sh lavish-compatible`
 #   confirms the legacy board-compatibility floor; otherwise it asks for a text report.
 #   --pilot writes the pilot contract: an interactive shaping session the captain
-#   holds directly with the worker in its own terminal, the one worker kind
-#   that addresses the captain (AGENTS.md section 1; the pilot-sessions skill
-#   owns when to launch one and how firstmate files its output). It requires
+#   holds directly with the worker in its own terminal (AGENTS.md section 1;
+#   the pilot-sessions skill owns when to launch one and how firstmate files
+#   its output). It requires
 #   --approach, which names the Matt Pocock skill the pilot runs and is
 #   refused elsewhere. A pilot never edits the project, pushes, opens a PR, or
 #   dispatches work; its worktree is scratch for reading and throwaway
@@ -46,7 +46,7 @@
 #   pilot's talking-to-the-captain and project-safety rules (the tutor-sessions
 #   skill owns when to launch one and how firstmate reads its output). It teaches
 #   with the vendored socratic-tutor method under that skill's references/, which
-#   it reads by path, so it needs no typed skill invocation and runs on any
+#   it reads by path, so it needs no typed skill invocation on a supported
 #   harness. Its durable outputs live under data/<task-id>/ (progress.md, the
 #   skill map and the evidence behind each level, which replaces the method's
 #   pasted save-state block; notes.md; open-questions.md), and every launch
@@ -170,7 +170,7 @@
 # never runs fm-ensure-agents-md.sh, whose inserted sections and created
 # pointer file are themselves additions.
 # Scaffolds carry no role scope: fm-spawn.sh supplies fm_brief_worker_role from
-# fm-dod-lib.sh to every ship/scout launch brief, so this file never becomes a
+# fm-dod-lib.sh to every task worker's launch brief, so this file never becomes a
 # second owner of a contract that must stay current across relaunches.
 # A home may carry standing worker instructions without editing this tracked
 # script: when config/brief-include.md exists under the active home, ship,

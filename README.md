@@ -41,10 +41,10 @@ Launching a supported harness inside it for your primary session instantiates yo
 
 ## Features
 
-- **One liaison** - you talk only to the first mate; it dispatches, supervises, escalates only real decisions, and reports plain outcomes.
+- **One liaison** - the first mate dispatches, supervises, brings decisions to you, and reports outcomes.
 - **A visible crew** - every crewmate works in its own tmux window or Herdr tab, or in an experimental Zellij tab, experimental cmux workspace, experimental Tern block, experimental Orca terminal, or experimental T3 Code thread you can watch or interact with; the first mate reconciles.
 - **Disposable worktrees** - each task runs in a clean [treehouse](https://github.com/kunchenguid/treehouse) git worktree, or an Orca-managed worktree when `backend=orca`, so parallel work on one repo never collides.
-- **Two task shapes** - ship tasks deliver authorized changes; scout tasks leave standalone investigation reports when the intake contract warrants separate research.
+- **Four task kinds** - ships deliver changes, scouts investigate, pilots help shape work, and tutors teach through Socratic questions.
 - **Explicit project modes** - each project ships via `no-mistakes`, `direct-PR`, or `local-only`, with an optional `+yolo` merge-autonomy flag, an optional `branch=<prefix>` override for the default `fm/` ship-branch prefix, and an optional `forge=gerrit` binding under which the worker publishes a Gerrit change instead of opening a pull request, plus an optional `pr=manual` token under which the worker writes the PR title and body instead of the pipeline.
 - **Self-repo boundary** - a home runs as firstmate user/operator by default, so a firstmate bug is diagnosed and patched locally but never pushed, PRed, issued, commented, or forked upstream on its own; publishing to firstmate's own repository needs the `config/firstmate-role` maintainer opt-in or a per-task captain consent ([schema](docs/configuration.md#firstmate-role-configfirstmate-role)).
 - **Optional secondmates** - opt in to persistent second mates that run from isolated firstmate homes with their own `FM_HOME`, state, projects, and session lock, either locally or as a whole home on an SSH-reachable host, with guarded updates and recovery that never turns an unavailable remote route into a local replacement.
@@ -144,6 +144,10 @@ Pi's `/supervision-model` command pins a cheaper model and a shallower reasoning
 > alright merge it
 ```
 
+To start a Socratic tutoring session, ask your first mate, for example, “Teach me how this project handles retries.”
+Open the tutor's session when the first mate points you to it and answer the tutor there, one question at a time.
+You can ask the first mate to continue from saved progress in a later session.
+
 ### More backends
 
 Setup guides for tmux (the default) and every other supported backend (herdr, zellij, Orca, cmux, Paseo, Rex, T3 Code, tern, hc) are linked in [Documentation](#documentation) below.
@@ -163,14 +167,16 @@ Setup guides for tmux (the default) and every other supported backend (herdr, ze
     ▼              ▼               ▼
  ┌────────┐   ┌────────┐      ┌────────┐
  │fm-task1│   │fm-task2│  ... │fm-taskN│   one visible task endpoint each
- │crewmate│   │crewmate│      │crewmate│   one autonomous agent each
+ │crewmate│   │crewmate│      │crewmate│   one agent each
  └───┬────┘   └───┬────┘      └───┬────┘
      ▼            ▼               ▼
   treehouse worktree, Orca worktree, or isolated secondmate home
      │
      ├─ ship: project mode ► PR/local merge ► teardown
      │
-     └─ scout: report at data/<id>/report.md ► decision inventory ► relay findings ► teardown
+     ├─ scout: report at data/<id>/report.md ► decision inventory ► relay findings ► teardown
+     │
+     └─ pilot or tutor: direct conversation ► session records ► teardown
 ```
 
 You chat with the first mate.

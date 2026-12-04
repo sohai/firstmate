@@ -234,7 +234,8 @@ The shared latest-event read takes the most recent line that leads with a recogn
 Both supervisors decide a declared wait through the library's declared-wait read rather than that latest event, so a later `resolved` line for a different phase key - including an `fm-send --resolve-key default` answer to a keyless decision - does not end a standing keyless or keyed `paused:` wait, while a resolved line for the wait's own key or any other later event still does.
 Both supervisors classify the status bytes appended since they last classified that log, never its last line alone, and report every actionable event through the captured endpoint before committing that position.
 The watcher's `.seen-*` and `.hb-surfaced-<task>` markers and the daemon's `.subsuper-seen-status-<task>` marker independently track reported file state and successfully classified position, so an unchanged unreadable state reports once without advancing past unread content, while a changed state retries and an unusable position re-reads the whole log.
-A keyed `needs-decision` or `blocked` transition accepted by the whole-file decision fold is retired only when that fold retires it - an explicit close for its exact key, or a terminal declaration by the ship or scout that owns the log - while a reserved-key transition the fold rejects surfaces as a reconciliation signal without becoming an open decision.
+A keyed `needs-decision` or `blocked` transition accepted by the whole-file decision fold is retired by an explicit close for its exact key or by a `done` or `failed` declaration from the ship, scout, pilot, or tutor that owns the log.
+A reserved-key transition the fold rejects surfaces as a reconciliation signal without becoming an open decision.
 The fold remains the sole owner of open/closed semantics, including same-key reopening and reserved-key handling, shared with the durable OPEN DECISIONS surface.
 The always-on watcher also uses that library's absorb classification on no-verb signals and first-sighting stale panes before status-log terminality is trusted, while the daemon maintains distinct wedge and declared-wait recheck cadences.
 The daemon's stale-routing precedence, declared-wait aging, and steering-inbox exception are owned by [Classification policy](../.agents/skills/afk/SKILL.md#classification-policy).
@@ -341,8 +342,8 @@ Codex App support is recorded in `docs/codex-app-backend.md`; it is not selectab
 ## Worktrees, not branches in your checkout
 
 Crewmates never intentionally touch your project clone; [treehouse](https://github.com/kunchenguid/treehouse) pools clean worktrees for session-provider-only backends, while Orca creates its own worktrees for `backend=orca`.
-The [`fm-spawn.sh` header](../bin/fm-spawn.sh) owns ship/scout worktree isolation, pool choice, and fresh-base refusal rules, including spawns from linked and secondmate homes.
-A home can opt in to starting a local-only ship or a scout from the primary checkout's default branch instead of origin's tip ([`configuration.md`](configuration.md#spawn-base-from-the-primary-checkout-configspawn-base-primary-checkout)).
+The [`fm-spawn.sh` header](../bin/fm-spawn.sh) owns worker worktree isolation, pool choice, and fresh-base refusal rules, including spawns from linked and secondmate homes.
+See [spawn base configuration](configuration.md#spawn-base-from-the-primary-checkout-configspawn-base-primary-checkout) for the opt-in rule for starting from the primary checkout's default branch.
 Portable regressions live in [`tests/fm-spawn-pool-base-freshen.test.sh`](../tests/fm-spawn-pool-base-freshen.test.sh) for spawn isolation and base freshness, [`tests/fm-spawn-secondmate-pool.test.sh`](../tests/fm-spawn-secondmate-pool.test.sh) for a secondmate home's own pool, and [`tests/fm-control-relaunch.test.sh`](../tests/fm-control-relaunch.test.sh) for preserving the recorded copy on relaunch.
 
 The firstmate repo has one extra exposure because it can dispatch crewmates to work on itself.
@@ -354,7 +355,8 @@ Only a named non-default branch checked out in `FM_ROOT` is a worktree tangle.
 `fm-guard.sh` prints the repair command on the next mutable fleet action, while `bin/fm-session-start.sh` reports the same condition through bootstrap as a `TANGLE:` line at session start.
 If another live session holds the fleet lock, both surfaces keep the alarm but switch to read-only wording with no repair command.
 Ship briefs also tell the crewmate to verify `pwd -P` and `git rev-parse --show-toplevel` before creating its ship branch (`fm/<id>` by default, or the project's registered prefix), then stop with a blocked status if it landed in the primary checkout.
-Placement is proven only at launch, so `bin/fm-spawn.sh` also delivers the task id as `FM_TASK_ID` to every ship and scout through its backend-specific environment channel, and `bin/fm-test-run.sh` refuses to execute the behavior suite from the primary checkout while that marker is set; the runner's header owns the predicate and [`tests/fm-test-run.test.sh`](../tests/fm-test-run.test.sh) pins it.
+Placement is proven only at launch, so `bin/fm-spawn.sh` also delivers the task id as the internal `FM_TASK_ID` marker to every worker launched in a task worktree through its backend-specific environment channel.
+`bin/fm-test-run.sh` refuses to execute the behavior suite from the primary checkout while that marker is set, and its header and [`tests/fm-test-run.test.sh`](../tests/fm-test-run.test.sh) own the exact predicate and regression.
 
 ## No-mistakes gate authority boundary
 
@@ -364,33 +366,27 @@ Independently, the fleet lifecycle entrypoints use `bin/fm-gate-refuse-lib.sh` t
 A normal primary checkout or crewmate worktree remains unaffected.
 The refusal library's header owns the gate detection, lab-home exception, test-harness bypass, and relationship to no-mistakes' HEAD-continuity guard; the lab helper's header owns its usage.
 
-## Three task shapes
+## Worker task kinds
 
 Ship tasks change projects and ship by project mode (`no-mistakes`, `direct-PR`, or `local-only`); scout tasks leave standalone investigation reports at `data/<id>/report.md` and never push.
 The intake and authority contract in `AGENTS.md` owns when separate scout research is warranted.
 
-Pilot tasks are interactive shaping sessions: one of the two worker kinds the captain talks to directly, in its own terminal, so the interview does not run in the first mate's context.
-A pilot isolates and takes the backlog gate exactly as a scout does, with a scratch worktree for reading and throwaway prototypes, and runs on claude because Matt Pocock's skills are a Claude plugin; without dispatch profiles it defaults to claude, and with them it is routed like any worker and must carry its explicit model and effort.
-It never changes the project, pushes, or dispatches; its durable outputs are a spec, a wayfinder map, decisions, glossary terms, and proposed tickets under `data/<id>/`, which firstmate files into the backlog and dispatches as ordinary workers.
-A pilot waiting at its prompt for the captain is classified as a healthy wait rather than stale, and a dead agent still surfaces.
-Teardown requires its artifacts and the captain-call completion gate.
-The [`pilot-sessions` skill](../.agents/skills/pilot-sessions/SKILL.md) owns when to launch one, which approach to choose, and how its output is filed; `bin/fm-brief.sh --pilot` and `bin/fm-spawn.sh --pilot` own the brief and the launch.
+Pilots and tutors share scout worktree isolation and backlog admission, keep durable session records outside their scratch worktrees, and follow the direct-interaction authority boundary in [AGENTS.md](../AGENTS.md#1-identity-and-prime-directives).
+A live interactive session waiting at its prompt is healthy, and supervision still surfaces a dead agent.
+[`fm-teardown.sh`](../bin/fm-teardown.sh) owns the required artifacts and captain-call completion gate for cleanup.
 
-Tutor tasks are the other interactive kind: a Socratic tutoring session in which the worker teaches the captain a topic by asking questions.
-A tutor shares the pilot's isolation, backlog gate, dispatch-profile requirement, healthy-idle supervision, relaunch, and teardown paths, differing in its session and outputs.
-It teaches with Jane Street's MIT-licensed `socratic-tutor` method, vendored under the skill's `references/` and read by path, so it needs no typed skill invocation and runs on any verified interactive harness.
-Its durable outputs are `progress.md` (the skill map and the evidence behind each level, which every launch resumes from), `notes.md`, and `open-questions.md` under `data/<id>/`, and teardown requires `progress.md` and the captain-call completion gate.
-The [`tutor-sessions` skill](../.agents/skills/tutor-sessions/SKILL.md) owns when to launch one and how its output is read; `bin/fm-brief.sh --tutor` and `bin/fm-spawn.sh --tutor` own the brief and the launch.
+Pilots use a Claude plugin for interactive shaping, so spawn invokes the chosen approach after launch.
+The [`pilot-sessions` skill](../.agents/skills/pilot-sessions/SKILL.md) owns approach selection and how firstmate files pilot output.
+
+Tutors read the vendored Socratic teaching method directly from the path in their launch brief, so the session works with the verified interactive harnesses supported by the selected backend.
+The [`tutor-sessions` skill](../.agents/skills/tutor-sessions/SKILL.md) owns the method's provenance, session records, and how firstmate continues a session.
 
 ## Dispatch profiles
 
-Crewmate and scout dispatch can stay on the static crewmate harness resolved by `config/crew-harness`, or it can use local dispatch profiles in `config/crew-dispatch.json`.
+The [crew dispatch configuration](configuration.md#crew-dispatch-profiles-configcrew-dispatchjson) owns the launch requirements and harness fallback for each worker kind.
 [`AGENTS.md` section 4](../AGENTS.md) owns firstmate's dispatch decision boundary, and [`quota-array-dispatch`](../.agents/skills/quota-array-dispatch/SKILL.md) owns its profile-array selection procedure.
 The optional typed resolver's rule matching and deterministic profile selection are owned by [configuration.md](configuration.md#typed-dispatch-resolution-env-fm_dispatch_provider-fm_dispatch_model).
 The session-start bootstrap step keeps valid dispatch configuration silent unless verbose facts are enabled and surfaces a concise invalid-config line when validation fails.
-When the file exists, `fm-spawn.sh` refuses crewmate and scout launches without an explicit harness, so `config/crew-harness` is only automatic when no dispatch profile file is active.
-Secondmate launches are exempt because they resolve the secondmate harness and any optional secondmate model or effort tokens instead.
-[`configuration.md`](configuration.md#crew-dispatch-profiles-configcrew-dispatchjson) owns model and effort defaults and backend-specific refusal or omission behavior.
 Polytoken composes a concrete model and supported reasoning level through its [adapter contract](../.agents/skills/harness-adapters/references/harness/polytoken.md).
 
 ## Optional secondmates

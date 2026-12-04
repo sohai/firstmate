@@ -4,7 +4,7 @@
 # docs/rex-backend.md "Attention marks" owns the public contract (setting,
 # state mapping, limits). This header owns the mechanics.
 #
-# Each Rex task of this home (ship, scout, or second mate) gets Firstmate's own
+# Each Rex task of this home gets Firstmate's own
 # OSC 7501 record (app=firstmate, id=fm; bin/backends/rex.sh
 # fm_backend_rex_mark) from its status log through the shared classifier:
 #
