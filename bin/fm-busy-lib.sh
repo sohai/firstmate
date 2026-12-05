@@ -1012,6 +1012,15 @@ fm_busy_agy_tail_busy() {
     | grep -qiE 'esc[[:space:]]+to[[:space:]]+cancel'
 }
 
+# fm_busy_agy_tail_idle: 0 when the pinned status row shows agy's idle token,
+# `? for shortcuts`. Only the pilot launch consults it (bin/fm-pilot-lib.sh),
+# and only after the busy token is ruled out; fm_busy_classify still reports
+# unknown, never idle, for an agy pane without the busy token.
+fm_busy_agy_tail_idle() {
+  grep -v '^[[:space:]]*$' | tail -3 \
+    | grep -qE '^[[:space:]]*\?[[:space:]]+for[[:space:]]+shortcuts'
+}
+
 # --- launch-prompt signatures (fm_busy_launch_prompt_parked) ----------------
 #
 # Each function consumes a captured pane tail on stdin (the caller's whole

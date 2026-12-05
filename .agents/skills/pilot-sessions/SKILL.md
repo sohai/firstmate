@@ -8,7 +8,8 @@ metadata:
 
 # Pilot sessions
 
-A pilot is one of the two workers the captain talks to directly (a tutor is the other): an interactive shaping session in its own terminal, run on Claude with Matt Pocock's skills on the explicit model and effort its intake resolves.
+A pilot is one of the two workers the captain talks to directly (a tutor is the other): an interactive shaping session in its own terminal, on the explicit harness, model, and effort its intake resolves.
+It runs on Claude with Matt Pocock's skills, or on agy (Antigravity CLI) with Antigravity's built-in `/grill-me`.
 `AGENTS.md` hard rule 4 and section 7 own the contract; `bin/fm-brief.sh --pilot` owns the brief the pilot reads; this skill owns the decisions around it.
 A pilot reads the project, interviews the captain, and may research and prototype, but never changes the project, pushes, opens a PR, or dispatches work.
 Everything durable goes into `data/<id>/`, and firstmate turns it into backlog items, glossary terms, and workers when the captain is done.
@@ -32,20 +33,21 @@ Choose at intake and say which you chose and why in one line; the captain can ov
 
 Never wayfind a well-scoped feature: a map is for fog, and a feature whose route is clear is a grill and then tickets.
 A grill escalates to wayfinder when it keeps needing research, prototypes, or another sitting; the pilot tells the captain when that happens, and firstmate then starts a wayfinder pilot from what the grill saved.
-If the `mattpocock-skills` plugin is not installed, that is a blocker to report rather than a reason to improvise another interview.
+If the `mattpocock-skills` plugin is not installed on a Claude pilot, that is a blocker to report rather than a reason to improvise another interview.
+An agy pilot supports only `grill-me`, with or without a project, and only on the tmux and Rex backends; `grill-with-docs` and `wayfinder` need Claude, so never substitute `grill-me` for them without the captain's agreement.
 
 ## Launching
 
 1. File the backlog item first: `bin/fm-tasks-axi.sh add <id> "<title>" --kind pilot`.
-2. Scaffold with `bin/fm-brief.sh <id> <repo> --pilot --approach <approach>`, adding `--base-branch` only for a named branch.
+2. Scaffold with `bin/fm-brief.sh <id> <repo> --pilot --approach <approach>`, adding `--harness agy` when the pilot will run on agy, and `--base-branch` only for a named branch.
    Fill `## Captain's intent` with the captain's own ask and the context needed to read it, and `## Firstmate spec` with only the build instructions the ask needs, as section 11 requires of any brief.
    For a later sitting, say in the intent which saved map it continues.
 3. Resolve the pilot's profile through `AGENTS.md` section 4 intake like any worker's: when `config/crew-dispatch.json` exists, run `bin/fm-dispatch-resolve.sh` on the written brief, which tags it as a pilot session, and take the pilot rule's concrete harness, model, and effort from its `clear` answer or from the full intake on any other outcome.
    Without a dispatch file, choose an explicit model and effort under section 4's effort policy and the captain's recorded pilot preference, and never `max` without that explicit preference.
-   The approach invocation needs claude, so a profile on another harness is a configuration problem to report rather than a reason to launch elsewhere.
-4. Load `harness-adapters`, then spawn with `bin/fm-spawn.sh <id> <project-dir> --pilot --harness claude --model <model> --effort <effort>`, taking no delivery flags.
+   The profile's harness must be the one the brief was scaffolded for: re-scaffold when intake resolves the other of claude and agy, and report a profile on any other harness as a configuration problem rather than launching elsewhere.
+4. Load `harness-adapters`, then spawn with `bin/fm-spawn.sh <id> <project-dir> --pilot --harness <claude|agy> --model <model> --effort <effort>`, taking no delivery flags.
    With a dispatch file, spawn refuses a pilot that lacks any of the three before it makes a copy or a terminal, so a native default or a supervisor's own pin never stands in for the pilot's profile.
-   Spawn waits for the initial brief turn and submits the approach skill as a typed slash command; if it reports an unconfirmed launch, inspect the terminal before retrying.
+   Spawn waits for the initial brief turn and submits the approach as a typed slash command; if it reports an unconfirmed launch, inspect the terminal before retrying (`bin/fm-pilot-lib.sh` owns each harness's readiness and confirmation).
 5. Tell the captain which terminal tab the pilot is in and that they can switch to it and start talking.
    A pilot, like any worker, takes a worktree place against `config/project-capacity`.
 
@@ -56,7 +58,8 @@ A pilot waiting at its prompt for the captain is healthy, and the watcher and cu
 It appends a status line only for `done` (naming its artifact paths) or a genuine `blocked`; answer a blocker like any worker's.
 A pilot whose agent has exited or crashed is still reported; recover it through `stuck-crewmate-recovery` and relaunch with `bin/fm-control.sh <id> relaunch --note "..."`, which resumes from its `data/<id>/` artifacts because the pilot's brief starts every launch by reading them.
 When the captain changes or adds an ask mid-session, append their words to the brief's `## Captain's intent` as `AGENTS.md` section 7 says; they are already telling the pilot directly.
-When shaping is settled, the pilot asks the captain to type `/mattpocock-skills:to-spec`, then `/mattpocock-skills:to-tickets` in its terminal, using the brief's Firstmate record destinations; an unfinished wayfinder sitting keeps its map without requiring a spec.
+When shaping is settled, a Claude pilot asks the captain to type `/mattpocock-skills:to-spec`, then `/mattpocock-skills:to-tickets` in its terminal, using the brief's Firstmate record destinations; an unfinished wayfinder sitting keeps its map without requiring a spec.
+An agy pilot writes the spec and tickets to those same destinations itself, with no further command from the captain.
 
 ## When it reports done
 

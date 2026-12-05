@@ -379,7 +379,7 @@ Pilots and tutors share scout worktree isolation and backlog admission, keep dur
 See [event-driven supervision](#event-driven-supervision) for interactive session liveness and wake handling.
 [`fm-teardown.sh`](../bin/fm-teardown.sh) owns the required artifacts and captain-call completion gate for cleanup.
 
-Pilots use a Claude plugin for interactive shaping, so spawn invokes the chosen approach after launch.
+Pilots start their interview with a typed slash command, a Claude plugin skill or agy's built-in `/grill-me`, so spawn invokes the chosen approach after launch.
 The [`pilot-sessions` skill](../.agents/skills/pilot-sessions/SKILL.md) owns approach selection and how firstmate files pilot output.
 
 Tutors read the vendored Socratic teaching method directly from the path in their launch brief and require a harness verified for tutors on the selected backend.

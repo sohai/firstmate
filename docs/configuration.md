@@ -635,7 +635,7 @@ Paseo and tern stay explicit-only because their runtime markers leak into every 
 
 Any value other than `tmux`, `herdr`, `zellij`, `orca`, `cmux`, `paseo`, `rex`, `t3code`, `tern`, or `hc` is rejected until another adapter is implemented and verified.
 Ships, scouts, and tutors can use these backends with the harnesses each supports.
-Pilot skill invocation is supported on tmux, Herdr, Orca, and Rex through the standard Claude harness.
+Pilot skill invocation is supported on tmux, Herdr, Orca, and Rex through the standard Claude harness, and on tmux and Rex through the standard agy harness for the `grill-me` approach only; [`bin/fm-pilot-lib.sh`](../bin/fm-pilot-lib.sh) owns those pairs.
 Orca, cmux, Paseo, tern, and hc refuse secondmate launches.
 T3 Code supports secondmates and runs only the `claude` and `codex` harnesses.
 

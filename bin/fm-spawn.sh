@@ -355,13 +355,15 @@
 #   session the captain talks to directly; scratch worktree, durable outputs under
 #   data/<id>/, scaffolded by bin/fm-brief.sh --pilot and governed by the pilot-sessions
 #   skill). After the initial brief turn ends, spawn submits the approach through
-#   fm-send and requires its confirmation; failures retain the task record for
+#   fm-send and requires confirmation that it landed; failures retain the task record for
 #   inspection. The wait has no time limit; interruption is reported for inspection.
+#   A pilot runs on claude or agy, the harness its brief was scaffolded for;
+#   bin/fm-pilot-lib.sh owns each harness's approaches, backends, and readiness.
 #   A pilot isolates, takes the backlog gate, and refuses the ship-only flags
 #   exactly as a scout does. Without config/crew-dispatch.json and with no harness
 #   argument it launches on claude - the harness Matt Pocock's skills run on - rather
 #   than the crew harness; with that file it takes the dispatch backstop above, like
-#   any routed worker, and the approach invocation still requires claude. --tutor records
+#   any routed worker. --tutor records
 #   kind=tutor (the interactive Socratic tutoring session the captain talks to directly,
 #   scaffolded by bin/fm-brief.sh --tutor and governed by the tutor-sessions skill): it
 #   uses the pilot's scratch-worktree and backlog gates. The harness must be
@@ -3303,7 +3305,7 @@ case "$ARG3" in
   # No explicit harness: resolve from config. A secondmate AGENT launches on the
   # secondmate harness (config/secondmate-harness -> config/crew-harness -> own);
   # every other kind uses the crew harness only when no dispatch profile file is
-  # active (a pilot always launches on claude instead). Resolving here on every spawn is what makes the split DURABLE - a
+  # active (a pilot defaults to claude instead). Resolving here on every spawn is what makes the split DURABLE - a
   # respawn (recovery, /updatefirstmate, restart) re-resolves, so
   # config/secondmate-harness keeps governing secondmate launches across restarts.
   if [ "$KIND" = secondmate ]; then
@@ -4475,6 +4477,11 @@ if [ "$KIND" = ship ] || [ "$KIND" = scout ] || [ "$KIND" = pilot ] || [ "$KIND"
   if [ "$KIND" = pilot ]; then
     PILOT_APPROACH=$(sed -n 's/^Pilot approach: //p' "$BRIEF")
     fm_pilot_validate "$PILOT_APPROACH" "$HARNESS" "$RAW_LAUNCH" "$BACKEND" || exit 1
+    PILOT_BRIEF_HARNESS=$(fm_pilot_brief_harness "$BRIEF")
+    if [ "$PILOT_BRIEF_HARNESS" != "$HARNESS" ]; then
+      echo "error: $BRIEF was scaffolded for a $PILOT_BRIEF_HARNESS pilot but this launch is $HARNESS; pass --harness $PILOT_BRIEF_HARNESS, or re-scaffold with bin/fm-brief.sh --pilot --harness $HARNESS" >&2
+      exit 1
+    fi
   fi
   if [ "$KIND" = tutor ] && ! fm_brief_has_kind_contract "$BRIEF" tutor; then
     echo "error: $BRIEF is not a tutor brief; scaffold it with bin/fm-brief.sh --tutor" >&2

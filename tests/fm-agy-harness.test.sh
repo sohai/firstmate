@@ -486,10 +486,18 @@ fake_screen() {
       ;;
     busy)
       printf 'Generating...\n└ Tip: press f to see the full diff.\n\nesc to cancel                                Gemini 3.8 Flash · low\n'
+      # A pilot's initial turn ends after the spawn gate has seen it running.
+      [ "${FM_TEST_AGY_PILOT:-0}" != 1 ] || printf 'idle\n' > "$FM_FAKE_AGY_STATE"
+      ;;
+    idle|typed)
+      printf '>\n----------\n? for shortcuts                              Gemini 3.8 Flash · low\n'
       ;;
     racing)
       printf 'esc to cancel                                Gemini 3.8 Flash · low\n'
       printf 'dialog\n' > "$FM_FAKE_AGY_STATE"
+      ;;
+    running)
+      printf 'esc to cancel                                Gemini 3.8 Flash · low\n'
       ;;
     *)
       printf 'shell starting\n$ \n'
@@ -537,6 +545,10 @@ case "${1:-}" in
           printf '%s\n' "$literal" >> "$FM_FAKE_LAUNCH_LOG"
           printf 'launched\n' > "$FM_FAKE_AGY_STATE"
           ;;
+        /grill-me*)
+          printf '%s from %s\n' "$literal" "$state" >> "$FM_FAKE_LAUNCH_LOG.typed"
+          printf 'typed\n' > "$FM_FAKE_AGY_STATE"
+          ;;
       esac
       exit 0
     fi
@@ -551,6 +563,9 @@ case "${1:-}" in
             else
               printf 'dialog\n' > "$FM_FAKE_AGY_STATE"
             fi
+            ;;
+          typed)
+            printf 'running\n' > "$FM_FAKE_AGY_STATE"
             ;;
           dialog)
             if [ "${FM_FAKE_AGY_ANSWER:-works}" = works ]; then
@@ -572,7 +587,7 @@ SH
 set -u
 if [ "${1:-}" = models ]; then
   if [ "${FM_FAKE_AGY_MODELS_FAIL:-0}" = 1 ]; then exit 3; fi
-  if [ "${FM_FAKE_AGY_MODELS_HANG:-0}" = 1 ]; then cat > /dev/null; sleep 30; exit 0; fi
+  if [ "${FM_FAKE_AGY_MODELS_HANG:-0}" = 1 ]; then cat > /dev/null; sleep 120; exit 0; fi
   printf 'gemini-3.8-flash-high\tGemini 3.8 Flash (High)\n'
   printf 'gemini-3.8-flash-medium\tGemini 3.8 Flash (Medium)\n'
   printf 'gemini-3.8-flash-low\tGemini 3.8 Flash (Low)\n'
@@ -631,6 +646,8 @@ BASE_PATH=${FM_TEST_BASE_PATH:-$NODE_BIN_DIR:/usr/bin:/bin:/usr/sbin:/sbin}
 run_agy_spawn() {
   local case_dir=$1 home=$2 proj=$3 wt=$4 fakebin=$5 id=$6
   shift 6
+  local -a delivery=(--mode no-mistakes --yolo off)
+  [ "${FM_TEST_AGY_PILOT:-0}" != 1 ] || delivery=(--pilot)
   HOME="$home" FM_ROOT_OVERRIDE='' FM_HOME="$home" \
     FM_STATE_OVERRIDE="$home/state" FM_DATA_OVERRIDE="$home/data" \
     FM_PROJECTS_OVERRIDE="$home/projects" FM_CONFIG_OVERRIDE="$home/config" \
@@ -647,7 +664,8 @@ run_agy_spawn() {
     FM_FAKE_AGY_ANSWER="${FM_FAKE_AGY_ANSWER:-works}" \
     FM_AGY_READY_POLLS=4 FM_AGY_POLL_INTERVAL=0 FM_AGY_MODELS_TIMEOUT=${FM_AGY_MODELS_TIMEOUT:-1} \
     PATH="$fakebin:$BASE_PATH" \
-    "$SPAWN" "$id" "$proj" --harness agy --mode no-mistakes --yolo off "$@" 2>&1
+    FM_TEST_AGY_PILOT="${FM_TEST_AGY_PILOT:-0}" \
+    "$SPAWN" "$id" "$proj" --harness agy "${delivery[@]}" "$@" 2>&1
 }
 
 test_agy_launch_carries_the_brief_with_model_effort_and_autonomy() {
@@ -731,7 +749,9 @@ test_agy_hung_listing_is_cut_off_and_launches() {
     "$FAKEBIN_DIR" "$id" --model gemini-3.8-flash-low) || rc=$?
   elapsed=$(( $(date +%s) - started ))
   expect_code 0 "$rc" "a hung model listing must not block the spawn"
-  [ "$elapsed" -lt 20 ] || fail "the model probe was not cut off by its bound (took ${elapsed}s)"
+  # The whole spawn is timed and alone can take 20s on a loaded host, so the
+  # ceiling only has to sit well under the fake listing's 120s hang.
+  [ "$elapsed" -lt 90 ] || fail "the model probe was not cut off by its bound (took ${elapsed}s)"
   assert_contains "$out" "did not answer within 1s" "a hung listing launched without its timeout notice"
   [ -s "$CASE_DIR/launch.log" ] || fail "a hung listing produced no launch command"
   assert_contains "$(cat "$CASE_DIR/launch.log")" "--model 'gemini-3.8-flash-low'" \
@@ -751,7 +771,7 @@ test_agy_zero_model_timeout_is_clamped_to_the_default_bound() {
     "$FAKEBIN_DIR" "$id" --model gemini-3.8-flash-low) || rc=$?
   elapsed=$(( $(date +%s) - started ))
   expect_code 0 "$rc" "a hung listing with a zero bound must not block the spawn"
-  [ "$elapsed" -lt 25 ] || fail "a zero model bound disabled the deadline (took ${elapsed}s)"
+  [ "$elapsed" -lt 90 ] || fail "a zero model bound disabled the deadline (took ${elapsed}s)"
   assert_contains "$out" "did not answer within 15s" \
     "a zero model bound was not clamped to the documented default"
   [ -s "$CASE_DIR/launch.log" ] || fail "a zero model bound produced no launch command"
@@ -887,6 +907,53 @@ test_agy_missing_binary_refuses_before_pane_creation() {
   pass "fm-spawn: a missing agy executable refuses before pane creation"
 }
 
+# The real scaffold and the real spawn: the brief rides the launch command, and
+# /grill-me is typed once, into the idle composer, after that turn ends.
+scaffold_agy_pilot_brief() {  # <home> <id> <harness>
+  local brief="$1/data/$2/brief.md"
+  rm -f "$brief"
+  FM_HOME="$1" FM_ROOT_OVERRIDE="$ROOT" FM_DATA_OVERRIDE="$1/data" FM_STATE_OVERRIDE="$1/state" \
+    FM_CONFIG_OVERRIDE="$1/config" "$ROOT/bin/fm-brief.sh" "$2" project --pilot --approach grill-me --harness "$3" >/dev/null \
+    || fail "could not scaffold the $3 pilot brief"
+  sed -e 's/{TASK}/Grill me about the greeting./' -e 's/{FIRSTMATE_SPEC}/Shape it; build nothing./' "$brief" > "$brief.filled"
+  mv "$brief.filled" "$brief"
+}
+
+test_agy_pilot_spawn_types_the_builtin_grill_after_the_brief_turn() {
+  local id rec out rc typed
+  id="agy-pilot-z20-$$"
+  rec=$(make_agy_spawn_case pilot "$id")
+  read_agy_spawn_record "$rec"
+  scaffold_agy_pilot_brief "$HOME_DIR" "$id" agy
+  out=$(FM_TEST_AGY_PILOT=1 run_agy_spawn "$CASE_DIR" "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" \
+    --model gemini-3.8-flash-low --effort low)
+  rc=$?
+  expect_code 0 "$rc" "an agy pilot spawn should succeed: $out"
+  assert_contains "$out" "spawned $id harness=agy kind=pilot" "agy pilot spawn did not report success"
+  # shellcheck disable=SC2016 # the launch log holds the unexpanded substitution
+  assert_not_contains "$(cat "$CASE_DIR/launch.log")" '/grill-me "$(' "the launch command carried /grill-me, which agy does not expand there"
+  typed=$(cat "$CASE_DIR/launch.log.typed" 2>/dev/null || true)
+  [ "$typed" = '/grill-me Begin the shaping session your launch brief describes. from idle' ] \
+    || fail "the pilot did not type /grill-me exactly once into the idle composer: $typed"
+  [ "$(cat "$CASE_DIR/agy.state")" = running ] || fail "the typed command was never submitted"
+  pass "fm-spawn: an agy pilot types the built-in /grill-me once its brief turn ends"
+}
+
+test_agy_pilot_spawn_refuses_a_brief_for_another_harness() {
+  local id rec out rc
+  id="agy-pilot-z21-$$"
+  rec=$(make_agy_spawn_case pilot-mismatch "$id")
+  read_agy_spawn_record "$rec"
+  scaffold_agy_pilot_brief "$HOME_DIR" "$id" claude
+  out=$(FM_TEST_AGY_PILOT=1 run_agy_spawn "$CASE_DIR" "$HOME_DIR" "$PROJ_DIR" "$WT_DIR" "$FAKEBIN_DIR" "$id" \
+    --model gemini-3.8-flash-low)
+  rc=$?
+  [ "$rc" -ne 0 ] || fail "an agy pilot launched on a claude pilot brief"
+  assert_contains "$out" 'scaffolded for a claude pilot but this launch is agy' "mismatch refusal lacked a reason"
+  [ ! -s "$CASE_DIR/launch.log" ] || fail "a refused pilot still launched agy"
+  pass "fm-spawn: a pilot brief scaffolded for another harness is refused before launch"
+}
+
 test_agy_secondmate_launch_pre_trusts_home_and_records_meta() {
   local id rec sm_home out rc store meta
   id="agy-secondmate-z6-$$"
@@ -968,5 +1035,7 @@ test_agy_unregistered_path_ignores_busy_until_the_dialog_is_answered
 test_agy_unregistered_path_without_a_dialog_fails_the_spawn
 test_agy_pre_trusted_path_that_never_turns_busy_fails_the_spawn
 test_agy_missing_binary_refuses_before_pane_creation
+test_agy_pilot_spawn_types_the_builtin_grill_after_the_brief_turn
+test_agy_pilot_spawn_refuses_a_brief_for_another_harness
 test_agy_secondmate_launch_pre_trusts_home_and_records_meta
 test_agy_spawn_arms_no_busy_wiring

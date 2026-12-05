@@ -1770,6 +1770,41 @@ test_crewmate_scaffolds_forbid_pool_administration() {
 # worker directly. It names the approach, keeps the project untouchable, points
 # every durable output at data/<id>/, resumes from existing artifacts, reports
 # only done or a genuine blocker, and carries the shared worker rules.
+test_agy_pilot_scaffold_uses_the_builtin_grill() {
+  local home brief out approach
+  home="$TMP_ROOT/agy-pilot-home"
+  FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$ROOT/bin/fm-brief.sh" agy-grill some-proj --pilot --approach grill-me --harness agy >/dev/null \
+    || fail "agy pilot scaffold failed"
+  brief="$home/data/agy-grill/brief.md"
+  assert_grep 'Pilot approach: grill-me' "$brief" "agy pilot brief did not record its approach"
+  assert_grep 'Pilot harness: agy' "$brief" "agy pilot brief did not record its harness"
+  assert_grep "Firstmate types \`/grill-me\` into this terminal after this initial brief turn" "$brief" "agy pilot brief did not explain the typed command"
+  assert_grep 'ask nothing, call no question tool' "$brief" "agy pilot brief let the initial turn block on a question"
+  assert_grep "without Antigravity's grill directive" "$brief" "agy pilot brief did not report a missing directive"
+  assert_grep 'Antigravity: ask_question' "$brief" "agy pilot brief did not name its choice tool"
+  assert_grep "write the spec to \`$home/data/agy-grill/spec.md\` yourself" "$brief" "agy pilot was not told to write the spec itself"
+  assert_grep "$home/data/agy-grill/tickets/<n>-<slug>.md" "$brief" "agy pilot brief did not place tickets under data/<id>/tickets"
+  assert_grep "$home/data/agy-grill/decisions.md" "$brief" "agy pilot brief did not place decisions under data/<id>/"
+  assert_grep "$home/data/agy-grill/glossary.md" "$brief" "agy pilot brief did not place glossary terms under data/<id>/"
+  assert_grep 'Never change the project' "$brief" "agy pilot brief did not forbid changing the project"
+  assert_no_grep 'mattpocock-skills' "$brief" "agy pilot brief named the Claude-only plugin"
+  assert_no_grep 'AskUserQuestion' "$brief" "agy pilot brief named the Claude choice tool"
+
+  for approach in grill-with-docs wayfinder; do
+    out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$ROOT/bin/fm-brief.sh" "agy-$approach" some-proj --pilot --approach "$approach" --harness agy 2>&1) \
+      && fail "agy pilot scaffold accepted $approach"
+    assert_contains "$out" 'agy pilot supports only the grill-me approach' "agy $approach refusal lacked a reason"
+    assert_absent "$home/data/agy-$approach/brief.md" "a refused agy pilot still wrote a brief"
+  done
+  out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$ROOT/bin/fm-brief.sh" agy-codex some-proj --pilot --approach grill-me --harness codex 2>&1) \
+    && fail "pilot scaffold accepted an unsupported harness"
+  assert_contains "$out" 'requires the standard claude or agy harness' "unsupported pilot harness lacked a reason"
+  out=$(FM_HOME="$home" FM_ROOT_OVERRIDE="$ROOT" "$ROOT/bin/fm-brief.sh" agy-scout some-proj --scout --harness agy 2>&1) \
+    && fail "scout scaffold accepted --harness"
+  assert_contains "$out" '--harness applies only to pilot briefs' "non-pilot --harness refusal lacked a reason"
+  pass "fm-brief.sh: --pilot --harness agy scaffolds the built-in grill and refuses what agy cannot run"
+}
+
 test_pilot_scaffold_states_the_session_contract() {
   local home brief approach
   home="$TMP_ROOT/pilot-home"
@@ -2006,6 +2041,7 @@ test_branch_prefix_is_refused_where_it_does_not_apply
 test_branch_prefix_value_is_validated
 test_branch_prefix_command_is_shell_safe
 test_crewmate_scaffolds_forbid_pool_administration
+test_agy_pilot_scaffold_uses_the_builtin_grill
 test_pilot_scaffold_states_the_session_contract
 test_pilot_flags_are_validated_and_refused_elsewhere
 test_interactive_brief_supersedes_the_includes_never_address_rule

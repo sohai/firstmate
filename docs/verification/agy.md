@@ -177,6 +177,37 @@ Same-copy relaunch held: `bin/fm-control.sh relaunch --note` replaced the worker
 Exit held: `bin/fm-control.sh exit` stopped the worker, the registry returned `agent_not_found`, and the pane remained a lone shell in the worktree with all work intact.
 No automatic quota failover was exercised or claimed; every handoff above was an explicit supervised relaunch.
 
+## Pilot invocation: typed /grill-me only
+
+On 2026-12-05, `agy --version` printed `1.5.21` on macOS arm64, with model `gemini-4-neon-low`.
+`/grill-me` is built into the binary, and `agy plugin list` printed `No plugins installed.`
+Whether agy injected the built-in directive was read from the conversation record `~/.gemini/antigravity-cli/conversations/<id>.db`, whose id the `--log-file` log names as `Created conversation <id>`.
+
+```sh
+agy --log-file "$log" --prompt-interactive "/grill-me decide the farewell message." --model gemini-4-neon-low --effort low --dangerously-skip-permissions
+```
+
+Carried on `--prompt-interactive`, no `<GRILL_ME>` block reached the conversation record.
+A single-line prompt rendered with the `/grill-me` token removed, and a multi-line launch brief behind the token reached the model as literal text.
+Typing `/grill-me <text>` into the same TUI's composer and pressing Enter recorded `/grill-me is a [Slash Command]:` followed by the `<GRILL_ME>` interview directive, and the model asked through its `ask_question` tool.
+A pending `ask_question` keeps the `esc to cancel` status row, so an agy pilot waiting on a choice reads busy.
+
+`bin/fm-pilot-lib.sh` therefore waits for the idle `? for shortcuts` status row and types the command through `bin/fm-send.sh`.
+On tmux 3.8 `fm-send` confirmed the submission.
+On Rex `fm-send` reported `text not submitted ... (delivery unconfirmed; verdict=unknown)` for a command that had landed, and the pilot library confirmed it by the busy turn that followed.
+
+```text
+$ FM_AGY_PILOT_LIVE=1 FM_AGY_PILOT_LIVE_MODEL=gemini-4-neon-low bash tests/fm-agy-pilot-live-e2e.test.sh
+ok - agy 1.5.21 on tmux: the pilot brief turn ends, /grill-me is typed, and the built-in grill directive lands
+ok - agy 1.5.21 on rex: the pilot brief turn ends, /grill-me is typed, and the built-in grill directive lands
+ok - real rex: all state-changing calls stayed within this run's private server
+```
+
+That guard scaffolds a real pilot brief and runs the real agy on a private tmux socket and a private Rex server; it submits prompts, so it is opt-in.
+It launches agy itself rather than through `bin/fm-spawn.sh`; the portable spawn case in `tests/fm-agy-harness.test.sh` covers that path against a fake pane.
+Herdr, Orca, and the other backends were not exercised for a pilot and are refused.
+The interview past its first question, including the pilot writing its spec and tickets, was not exercised.
+
 ## Primary and secondmate integration
 
 Primary and persistent secondmate execution is verified through native `.agents/hooks.json` integration.
@@ -209,7 +240,7 @@ On macOS with agy 1.5.20, running the guard with that option printed `ok - agy 1
 ## What is still unproven
 
 The unauthenticated failure mode was never observed; this host's agy runs signed in, so any auth prompt is a fail-loud credential blocker, not a handled dialog.
-No slash-skill invocation form was verified, so skill invocation stays natural language.
+No slash-skill invocation form beyond the pilot's typed built-in `/grill-me` was verified, so skill invocation stays natural language.
 `--continue` and `--conversation` resume were never exercised; recovery uses deterministic relaunch from the brief on disk.
 
 ## Refreshing this record
@@ -219,4 +250,5 @@ Run the portable suite and the live guard after any agy upgrade, because the pro
 ```
 bin/fm-test-run.sh tests/fm-agy-harness.test.sh
 FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
+FM_AGY_PILOT_LIVE=1 bin/fm-test-run.sh tests/fm-agy-pilot-live-e2e.test.sh
 ```
