@@ -1303,12 +1303,14 @@ EOF
   fi
 }
 
-# 0 when <title> is exactly the typed Grok model/effort title shape. With
-# <fast>=1 the model may also carry Grok 1.0.77's single ` Fast` word, the
-# title it draws for grok-4.7-build-fast (`Grok 4.7 Fast (medium)`).
-_fm_composer_grok_typed_title_ok() {  # <title> [fast]
-  local title=$1 fast=${2:-0} effort model
+# Only aligned approval titles have been observed for Fast and Neon.
+_fm_composer_grok_typed_title_ok() {  # <title> [approval]
+  local title=$1 approval=${2:-0} effort model
   case "$title" in
+    'Gemini 4 Neon (low)'|'Gemini 4 Neon (medium)'|'Gemini 4 Neon (high)')
+      [ "$approval" = 1 ]
+      return
+      ;;
     'Grok '*\ \(low\)) effort=low ;;
     'Grok '*\ \(medium\)) effort=medium ;;
     'Grok '*\ \(high\)) effort=high ;;
@@ -1317,7 +1319,7 @@ _fm_composer_grok_typed_title_ok() {  # <title> [fast]
   esac
   model=${title#Grok }
   model=${model%" ($effort)"}
-  [ "$fast" != 1 ] || model=${model%' Fast'}
+  [ "$approval" != 1 ] || model=${model%' Fast'}
   [ -n "$model" ] || return 1
   case "$model" in *[!A-Za-z0-9._-]*) return 1 ;; esac
   return 0
