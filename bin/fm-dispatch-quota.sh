@@ -52,7 +52,8 @@ read_provider() {
   else
     root=${pin%%$'\t'*}
     [ "$root" != ordinary ] || root="${HOME:?}/.$provider"
-    env -u QUOTA_AXI_SNAPSHOT "$var=$root" quota-axi --provider "$provider" --profile-only "$@"
+    fm_quota_root_read_prefix "$provider" "$var" "$root"
+    env "${FM_QUOTA_READ_ENV[@]}" quota-axi --provider "$provider" ${FM_QUOTA_READ_MODE[@]+"${FM_QUOTA_READ_MODE[@]}"} "$@"
   fi
 }
 

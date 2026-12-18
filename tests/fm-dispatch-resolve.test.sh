@@ -195,7 +195,14 @@ if [ "${1:-}" = --provider ]; then
     printf '%s %s\n' "$provider" "$root" >> "$QUOTA_AXI_CALLS.roots"
     jq --arg p "$provider" '.providers |= map(select(.provider == $p))' "$root/quota.json"
   else
-    jq --arg p "$provider" '.providers |= map(select(.provider == $p))' "$QUOTA_AXI_FIXTURE"
+    if [ "$provider" = claude ] && [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
+      # A scoped ambient read reports only the lane its config dir selects.
+      [ -z "${QUOTA_AXI_CLAUDE_PROFILES+x}" ] || exit 2
+      printf '%s %s\n' "$provider" "$CLAUDE_CONFIG_DIR" >> "$QUOTA_AXI_CALLS.roots"
+      jq --arg p "$provider" '.providers |= map(select(.provider == $p))' "$CLAUDE_CONFIG_DIR/quota.json"
+    else
+      jq --arg p "$provider" '.providers |= map(select(.provider == $p))' "$QUOTA_AXI_FIXTURE"
+    fi
   fi
   exit
 fi

@@ -13,15 +13,16 @@
 #   <VAR>=<root> quota-axi --provider <harness> --profile-only --json
 # where <VAR> is CLAUDE_CONFIG_DIR or CODEX_HOME and <root> is the entry's own
 # directory, or ~/.claude or ~/.codex for `ordinary`. --profile-only reads only
-# that root's credential file (no Keychain, refresh, fallback, or cache), so
-# each row is that account's own quota and never the ambient account's; a root
-# quota-axi cannot read there, such as an `ordinary` Claude login kept in the
-# macOS Keychain, is reported unmeasured. QUOTA_AXI_SNAPSHOT is removed from
-# each read so a fixture for one account cannot answer for all. quota-axi exits
-# nonzero when it cannot measure a provider, for example when the vendor
-# rate-limits the quota endpoint, yet still prints a valid snapshot naming that
-# state; such a snapshot is kept, so the account is reported unmeasured with the
-# vendor's own reason rather than as an unreadable root.
+# that root's credential file, so each row is that account's own quota and never
+# the ambient account's. A Claude root without that file, a login kept in the
+# macOS Keychain, is read through the same directory's own lane instead; the
+# choice is owned by fm_quota_root_read_prefix in bin/fm-quota-axi-lib.sh. A
+# root quota-axi still cannot read is reported unmeasured. QUOTA_AXI_SNAPSHOT
+# is removed from each read so a fixture for one account cannot answer for all.
+# quota-axi exits nonzero when it cannot measure a provider, for example when the
+# vendor rate-limits the quota endpoint, yet still prints a valid snapshot naming
+# that state; such a snapshot is kept, so the account is reported unmeasured with
+# the vendor's own reason rather than as an unreadable root.
 #
 # Each entry binds to its own snapshot's <harness> row and to the scopes that
 # bound <model>: all_models/all_products plus model:<id> and product:<id> for
@@ -99,8 +100,9 @@ fm_account_quota_report() {
     root=$entry
     [ "$entry" != ordinary ] || root="${HOME:?HOME is required to measure the ordinary account}/.$harness"
     error=
-    if fm_run_timed "$seconds" env -u QUOTA_AXI_SNAPSHOT "$var=$root" \
-        quota-axi --provider "$harness" --profile-only --json > "$work/snapshot.json" 2>/dev/null </dev/null; then
+    fm_quota_root_read_prefix "$harness" "$var" "$root"
+    if fm_run_timed "$seconds" env "${FM_QUOTA_READ_ENV[@]}" \
+        quota-axi --provider "$harness" ${FM_QUOTA_READ_MODE[@]+"${FM_QUOTA_READ_MODE[@]}"} --json > "$work/snapshot.json" 2>/dev/null </dev/null; then
       fm_quota_json_valid < "$work/snapshot.json" || error="quota-axi returned an invalid snapshot"
     elif ! fm_quota_json_valid < "$work/snapshot.json"; then
       error="quota-axi could not read this account"

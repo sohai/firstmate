@@ -1952,7 +1952,7 @@ A remote secondmate is launched on its host from its own home's configuration, s
 
 For a single Claude or Codex pin, dispatch reads the selected provider with `quota-axi --provider <provider> --profile-only` under that pin's directory.
 For `ordinary`, quota reads select `~/.claude` or `~/.codex` explicitly because profile-only mode requires a directory.
-A login held only in the system keychain may pass the launch check while its file-only quota remains unmeasured.
+A Claude pin's directory without a `.credentials.json` file, such as a login held in the system keychain, is read through quota-axi's own lane for that directory instead, so its quota is measured without reading any other account's row; `fm_quota_root_read_prefix` in `bin/fm-quota-axi-lib.sh` owns that choice.
 To inspect the same quota evidence as dispatch, run [`bin/fm-dispatch-quota.sh claude codex`](../bin/fm-dispatch-quota.sh) for those providers.
 
 [`bin/fm-worker-account-lib.sh`](../bin/fm-worker-account-lib.sh) owns parsing, the sign-in check, and the full list of credentials pinned launches unset; [runtime backend verification](verification/runtime-backends.md#worker-account-pin-sign-in-check) records the check against the real runners.

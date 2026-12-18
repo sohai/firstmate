@@ -187,3 +187,23 @@ fm_quota_provider_for_harness() {
     *)            return 1 ;;
   esac
 }
+
+# fm_quota_root_read_prefix <provider> <VAR> <root>
+# Sets FM_QUOTA_READ_ENV (env arguments) and FM_QUOTA_READ_MODE (quota-axi
+# flags) for one pinned root. --profile-only reads only <root>/.credentials.json,
+# which a Keychain-backed Claude login does not have. A Claude root without that
+# file is therefore read through quota-axi's ambient lane for the same
+# CLAUDE_CONFIG_DIR, with the profile and swap lists unset so quota-axi reports
+# only the lane that directory selects and never another account's row.
+# shellcheck disable=SC2034  # the two arrays are read by the sourcing consumers
+fm_quota_root_read_prefix() {
+  local provider=$1 var=$2 root=$3
+  # env(1) stops reading options at the first assignment, so every -u comes first.
+  FM_QUOTA_READ_ENV=(-u QUOTA_AXI_SNAPSHOT)
+  FM_QUOTA_READ_MODE=(--profile-only)
+  if [ "$provider" = claude ] && [ ! -e "$root/.credentials.json" ]; then
+    FM_QUOTA_READ_ENV+=(-u QUOTA_AXI_CLAUDE_PROFILES -u QUOTA_AXI_CLAUDE_SWAP)
+    FM_QUOTA_READ_MODE=()
+  fi
+  FM_QUOTA_READ_ENV+=("$var=$root")
+}
