@@ -1356,7 +1356,7 @@ switch (process.env.MARKER_CASE) {
     break;
   }
   case "foreign": {
-    const foreign = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    const foreign = spawn(process.execPath, ["-e", "process.on('disconnect', () => process.exit(0)); setInterval(() => {}, 1000)"], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
     try {
       writeFileSync(marker, `${version}\n${foreign.pid}\n`);
       await load();
@@ -1421,7 +1421,7 @@ async function loadOn(name) {
 }
 
 const dead = spawnSync(process.execPath, ["-e", "0"], { stdio: "ignore" }).pid;
-const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+const other = spawn(process.execPath, ["-e", "process.on('disconnect', () => process.exit(0)); setInterval(() => {}, 1000)"], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
 try {
   const cases = [
     ["win32", `win:${process.pid}`, true, "an owned tagged lock"],

@@ -3254,7 +3254,7 @@ writeFileSync(lock, `${process.pid}\n`);
 const mod = await import(pathToFileURL(process.env.PLUGIN).href);
 mod.default(pi);
 await tool.execute("tool-call-lock-close", {}, undefined, undefined, {});
-const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+const other = spawn(process.execPath, ["-e", "process.on('disconnect', () => process.exit(0)); setInterval(() => {}, 1000)"], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
 try {
   writeFileSync(lock, `${other.pid}\n`);
   writeFileSync(process.env.FM_RELEASE_FILE, "release\n");
@@ -3333,7 +3333,7 @@ for (const value of ["unknown\n", "1\n", "2\n3\n"]) {
   }
 }
 
-const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+const other = spawn(process.execPath, ["-e", "process.on('disconnect', () => process.exit(0)); setInterval(() => {}, 1000)"], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
 try {
   writeFileSync(lock, `${other.pid}\n`);
   const liveOther = await callArm();
@@ -3417,7 +3417,7 @@ const expectRefused = (result, label, message) => {
 
 const dead = spawnSync(process.execPath, ["-e", "0"], { stdio: "ignore" }).pid;
 expectRefused(await armOn("win32", `win:${dead}`), "a dead tagged holder", "no live session holds the lock");
-const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+const other = spawn(process.execPath, ["-e", "process.on('disconnect', () => process.exit(0)); setInterval(() => {}, 1000)"], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
 try {
   expectRefused(await armOn("win32", `win:${other.pid}`), "a live other tagged holder", otherHolder);
 } finally {
@@ -3519,7 +3519,7 @@ switch (process.env.MARKER_CASE) {
     break;
   }
   case "foreign": {
-    const foreign = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    const foreign = spawn(process.execPath, ["-e", "process.on('disconnect', () => process.exit(0)); setInterval(() => {}, 1000)"], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
     try {
       writeFileSync(marker, `${version}\n${foreign.pid}\ngeneration=7 phase=active\n`);
       await load();
@@ -6234,7 +6234,7 @@ const eventPromise = hooks.event({ event: { type: "session.idle", properties: { 
 for (const end = performance.now() + Number(process.env.FM_PI_TEST_WAIT_MS); !existsSync(process.env.FM_ARM_LOG) && performance.now() < end;) {
   await new Promise((resolve) => setTimeout(resolve, 10));
 }
-const other = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+const other = spawn(process.execPath, ["-e", "process.on('disconnect', () => process.exit(0)); setInterval(() => {}, 1000)"], { stdio: ["ignore", "ignore", "ignore", "ipc"] });
 try {
   writeFileSync(lock, `${other.pid}\n`);
   writeFileSync(process.env.FM_RELEASE_FILE, "release\n");
