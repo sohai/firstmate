@@ -7,9 +7,18 @@
 # Sourced by bin/fm-claude-account-quota.sh and bin/fm-codex-account-quota.sh,
 # which own only their argument parsing.
 #
+# fm_account_quota_measure <harness> <config-dir>
+# The one read of every declared entry, in file order, or of the pinned account
+# when the home declares no list, that both the report below and
+# bin/fm-dispatch-resolve.sh consume, so no second measurement path exists. Prints one JSON object per line, {account, root, snapshot} for a read
+# that returned a valid snapshot or {account, root, error} for one that did not.
+# Returns 0 on success, 3 (nothing printed) when quota-axi is not installed,
+# and 2, with one error, for a missing jq, a home with neither a list nor a
+# pin, a list and a pin both present, or a list or pin that
+# bin/fm-worker-account-lib.sh refuses.
+#
 # fm_account_quota_report <harness> <config-dir> <model>
-# For every declared entry, in file order, or the pinned account when the home
-# declares no list, runs
+# For each account that read covers, runs
 #   <VAR>=<root> quota-axi --provider <harness> --profile-only --json
 # where <VAR> is CLAUDE_CONFIG_DIR or CODEX_HOME and <root> is the entry's own
 # directory, or ~/.claude or ~/.codex for `ordinary`. --profile-only reads only
@@ -27,8 +36,9 @@
 # Each entry binds to its own snapshot's <harness> row and to the scopes that
 # bound <model>: all_models/all_products plus model:<id> and product:<id> for
 # the bare id. This prints facts only; it never judges eligibility or picks an
-# account. The quota-array-dispatch skill applies its gates and spendPriority
-# ranking to these rows and chooses the --account to pass.
+# account. bin/fm-dispatch-resolve.sh applies its gates and spendPriority
+# ranking to the measurement and names the --account to pass; without the typed
+# resolver, the quota-array-dispatch skill applies them to these rows.
 #
 # Output (stdout, TOON-style block), one or more lines per declared entry in
 # file order:
@@ -59,8 +69,8 @@
 # shellcheck source=bin/fm-quota-axi-lib.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fm-quota-axi-lib.sh"
 
-fm_account_quota_report() {
-  local harness=$1 config=$2 model=$3 file var listed pin pin_file work entry root error rc=0 seconds=60
+fm_account_quota_measure() {
+  local harness=$1 config=$2 file var listed pin pin_file work entry root error rc=0 seconds=60
   [ "$harness" != claude ] || seconds=${FM_CLAUDE_ACCOUNT_QUOTA_SECONDS:-60}
   seconds=${FM_ACCOUNT_QUOTA_SECONDS:-$seconds}
   file=$(fm_worker_account_list_file "$harness") || {
@@ -83,11 +93,7 @@ fm_account_quota_report() {
     printf 'error: this home declares no config/%s or config/%s; there is nothing to measure\n' "$file" "$pin_file" >&2
     return 2
   }
-
-  if ! command -v quota-axi >/dev/null 2>&1; then
-    printf '%s-account-quota:\n  error: quota-axi not installed\n' "$harness"
-    return 0
-  fi
+  command -v quota-axi >/dev/null 2>&1 || return 3
 
   work=$(mktemp -d "${TMPDIR:-/tmp}/fm-$harness-account-quota.XXXXXX") || {
     printf 'error: cannot create a scratch directory\n' >&2
@@ -95,7 +101,6 @@ fm_account_quota_report() {
   }
 
   # Every entry becomes {account, root, snapshot} or {account, root, error}.
-  : > "$work/accounts.jsonl"
   while IFS= read -r entry; do
     root=$entry
     [ "$entry" != ordinary ] || root="${HOME:?HOME is required to measure the ordinary account}/.$harness"
@@ -111,12 +116,32 @@ fm_account_quota_report() {
       jq -cn --arg account "$entry" --arg root "$root" --arg error "$error" '{account: $account, root: $root, error: $error}'
     else
       jq -c --arg account "$entry" --arg root "$root" '{account: $account, root: $root, snapshot: .}' "$work/snapshot.json"
-    fi >> "$work/accounts.jsonl" || {
+    fi || {
       printf 'error: cannot record the quota reading for %s\n' "$entry" >&2
-      rm -rf "$work"
-      return 2
+      rc=2
+      break
     }
   done <<< "$listed"
+  rm -rf "$work"
+  return "$rc"
+}
+
+fm_account_quota_report() {
+  local harness=$1 config=$2 model=$3 work rc=0
+  work=$(mktemp "${TMPDIR:-/tmp}/fm-$harness-account-quota.XXXXXX") || {
+    printf 'error: cannot create a scratch directory\n' >&2
+    return 2
+  }
+  fm_account_quota_measure "$harness" "$config" > "$work"; rc=$?
+  case "$rc" in
+    0) ;;
+    3)
+      rm -f "$work"
+      printf '%s-account-quota:\n  error: quota-axi not installed\n' "$harness"
+      return 0
+      ;;
+    *) rm -f "$work"; return "$rc" ;;
+  esac
 
   jq -rs --arg model "$model" --arg provider "$harness" '
     def flat: tostring | gsub("[\t\r\n]"; " ");
@@ -146,10 +171,10 @@ fm_account_quota_report() {
             + ((.runway.projectionConfidence // .confidence) as $c | if $c then "  confidence=\($c | flat)" else "" end))
         end
       end)
-  ' "$work/accounts.jsonl" || {
+  ' "$work" || {
     printf 'error: cannot format the quota readings\n' >&2
     rc=2
   }
-  rm -rf "$work"
+  rm -f "$work"
   return "$rc"
 }
