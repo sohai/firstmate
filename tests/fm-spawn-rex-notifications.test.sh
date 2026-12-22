@@ -163,7 +163,8 @@ test_codex_ship_and_scout_launch_muted() {
     assert_launch_lacks "$launch" "tui.notifications=true" "a rex codex $kind enabled TUI notifications"
     assert_launch_lacks "$launch" "tui.notification_method" "a rex codex $kind chose a notification transport"
     assert_contains "$launch" "--disable hooks" "the $kind launch lost its hook posture"
-    assert_contains "$launch" 'notify=[\"bash\",\"-c\",\"touch ' "the $kind launch lost its turn-end notify program"
+    assert_contains "$launch" "-c 'notify=[" "the $kind launch lost its turn-end notify program"
+    assert_contains "$launch" "$id.turn-ended" "the $kind notify program no longer names its turn-end marker"
   done
   pass "rex codex ships and scouts launch with -c tui.notifications=false and keep their hook and notify wiring"
 }

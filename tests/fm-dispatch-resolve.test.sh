@@ -181,39 +181,33 @@ if [ -n "${FAKE_CANARY_FILE:-}" ] && env | grep -qF -- "$(cat "$FAKE_CANARY_FILE
   printf 'quota-axi:canary-in-env\n' >> "${CHILD_ENV_LOG:?}"
 fi
 printf '%s\n' "$*" >> "${QUOTA_AXI_CALLS:?}"
-# A per-account read (bin/fm-account-quota-lib.sh) answers from the selected
-# root's own quota.json, the way the real --profile-only read answers from that
-# root's credential file; a root with no file cannot be read.
-case "$*" in
-  *--profile-only*)
-    case "$*" in *"--provider codex"*) root=${CODEX_HOME:-} ;; *) root=${CLAUDE_CONFIG_DIR:-} ;; esac
-    printf '%s %s\n' "$root" "$*" >> "${QUOTA_AXI_ROOT_CALLS:?}"
-    [ -f "$root/quota.json" ] || exit 1
-    cat "$root/quota.json"
-    exit 0 ;;
-esac
 [ "${FAKE_QUOTA_FAIL:-0}" = 1 ] && exit 1
 if [ "${1:-}" = --provider ]; then
   provider=$2
   [ "$provider" != "${FAKE_UNMEASURED_PROVIDER:-}" ] || exit 2
+  # A read of one selected root answers from that root's own quota.json, the
+  # way the real read answers from that root's login; a root with no file cannot
+  # be read. Like the real tool, it reports only the requested provider.
+  root=
   if [ "${3:-}" = --profile-only ]; then
     case "$provider" in
       claude) root=${CLAUDE_CONFIG_DIR:?} ;;
       codex) root=${CODEX_HOME:?} ;;
       *) exit 2 ;;
     esac
+  elif [ "$provider" = claude ] && [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
+    # A scoped ambient read reports only the lane its config dir selects.
+    [ -z "${QUOTA_AXI_CLAUDE_PROFILES+x}" ] || exit 2
+    root=$CLAUDE_CONFIG_DIR
+  fi
+  if [ -n "$root" ]; then
     [ -z "${QUOTA_AXI_SNAPSHOT+x}" ] || exit 2
     printf '%s %s\n' "$provider" "$root" >> "$QUOTA_AXI_CALLS.roots"
+    printf '%s %s\n' "$root" "$*" >> "${QUOTA_AXI_ROOT_CALLS:?}"
+    [ -f "$root/quota.json" ] || exit 1
     jq --arg p "$provider" '.providers |= map(select(.provider == $p))' "$root/quota.json"
   else
-    if [ "$provider" = claude ] && [ -n "${CLAUDE_CONFIG_DIR:-}" ]; then
-      # A scoped ambient read reports only the lane its config dir selects.
-      [ -z "${QUOTA_AXI_CLAUDE_PROFILES+x}" ] || exit 2
-      printf '%s %s\n' "$provider" "$CLAUDE_CONFIG_DIR" >> "$QUOTA_AXI_CALLS.roots"
-      jq --arg p "$provider" '.providers |= map(select(.provider == $p))' "$CLAUDE_CONFIG_DIR/quota.json"
-    else
-      jq --arg p "$provider" '.providers |= map(select(.provider == $p))' "$QUOTA_AXI_FIXTURE"
-    fi
+    jq --arg p "$provider" '.providers |= map(select(.provider == $p))' "$QUOTA_AXI_FIXTURE"
   fi
   exit
 fi
@@ -2258,15 +2252,20 @@ printf '%s\n' "$out" | grep "account=ordinary" | grep -q 'eligible, unranked' ||
 printf 'ordinary\n%s\n' "$SECOND_CLAUDE" > "$HOME_DIR/config/claude-accounts"
 pass "an unmeasured account is disclosed but does not displace a measured candidate"
 
-# Each account is read once under its own root; the ambient snapshot is read once.
+# Each account is read once under its own root, whether its login is a credential
+# file or Keychain-backed; the ambient snapshot is read once.
 run_accounts true
+: > "$ACCT_HOME/.claude/.credentials.json"
 acct_quota "$ACCT_HOME/.claude" claude 3 -2.1
 acct_quota "$SECOND_CLAUDE" claude 98 1.67
 QUOTA_AXI_FIXTURE="$ACCT_QUOTA" HOME="$ACCT_HOME" TYPESAFE_API_KEY=$KEY run code out err "$BRIEF" --project pager
 assert_equals "1" "$(grep -c '^--json$' "$LOG/quota-axi.calls")" "the ambient snapshot is still read once"
-assert_equals "2" "$(grep -c -- '--provider claude --profile-only --json' "$LOG/quota-axi.calls")" "each declared account is read exactly once"
+assert_equals "2" "$(grep -c -- '--provider claude' "$LOG/quota-axi.calls")" "each declared account is read exactly once"
+assert_equals "$ACCT_HOME/.claude --provider claude --profile-only --json" \
+  "$(grep -- '--profile-only' "$LOG/quota-axi.roots")" "only the account with a credential file takes the credential-file read"
 assert_contains "$(cat "$LOG/quota-axi.roots")" "$ACCT_HOME/.claude --provider claude" "ordinary is read from ~/.claude"
 assert_contains "$(cat "$LOG/quota-axi.roots")" "$SECOND_CLAUDE --provider claude" "the second account is read from its own root"
+rm -f "$ACCT_HOME/.claude/.credentials.json"
 pass "each declared account is measured once through the per-account read"
 
 # A rule-level floor on the Claude family is satisfied by any declared account:
@@ -2274,7 +2273,8 @@ pass "each declared account is measured once through the per-account read"
 run_accounts true
 cp "$BASE_RULES" "$RULES"
 write_response "$RESPONSE" rule_1 0.9
-sed -i 's/"rule_1": 0.01/"rule_1": 0.96/; s/"rule_4": 0.96/"rule_4": 0.01/' "$RESPONSE"
+sed 's/"rule_1": 0.01/"rule_1": 0.96/; s/"rule_4": 0.96/"rule_4": 0.01/' "$RESPONSE" > "$RESPONSE.next"
+mv "$RESPONSE.next" "$RESPONSE"
 acct_quota "$ACCT_HOME/.claude" claude 40 0.2 through_reset 15
 acct_quota "$SECOND_CLAUDE" claude 90 1.0 through_reset 60
 QUOTA_AXI_FIXTURE="$QUOTA" HOME="$ACCT_HOME" TYPESAFE_API_KEY=$KEY run code out err "$BRIEF" --project pager
