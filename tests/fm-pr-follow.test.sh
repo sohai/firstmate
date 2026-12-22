@@ -19,7 +19,15 @@ esac
 SH
 cp "$TMP_ROOT/tools/gh" "$TMP_ROOT/tools/glab"
 chmod +x "$TMP_ROOT/tools/gh" "$TMP_ROOT/tools/glab"
-follow() { bash "$ROOT/bin/fm-pr-follow.sh" "$@"; }
+# A live surface re-stamps its marker well inside the 30-second validity window,
+# so a slow host must not let the marker expire between polls.
+follow() {
+  local marker="$home/state/.pr-follow-surface"
+  if [ -f "$marker" ]; then
+    jq --argjson now "$(date +%s)" '.epoch = $now' "$marker" > "$marker.next" && mv "$marker.next" "$marker"
+  fi
+  bash "$ROOT/bin/fm-pr-follow.sh" "$@"
+}
 surface() {
   printf '%s\n' "$$" > "$home/state/.lock"
   rm -f "$home/state/.lock-session"
