@@ -15,8 +15,8 @@
 # sections when the task genuinely deviates (e.g. working an existing external
 # PR instead of shipping a new one).
 # Usage: fm-brief.sh <task-id> <repo-name> --mode <no-mistakes|direct-PR|local-only> [--branch-prefix <prefix>] [--base-branch <branch>] [--forge <none|gerrit|forgejo|external> [--shape squash]] [--pr <auto|manual>] [--closes <issue>] [--herdr-lab]
-#        fm-brief.sh <task-id> <repo-name> --scout [--base-branch <branch>] [--herdr-lab]
-#        fm-brief.sh <task-id> <repo-name> --pilot --approach <grill-with-docs|grill-me|wayfinder> [--base-branch <branch>] [--herdr-lab]
+#        fm-brief.sh <task-id> [<repo-name>] --scout [--base-branch <branch>] [--herdr-lab]
+#        fm-brief.sh <task-id> <repo-name> --pilot --approach <grill-with-docs|grill-me|wayfinder> [--harness <claude|agy>] [--base-branch <branch>] [--herdr-lab]
 #        fm-brief.sh <task-id> <repo-name> --tutor [--base-branch <branch>] [--herdr-lab]
 #        fm-brief.sh <task-id> --secondmate {<project>...|--no-projects}
 #   --scout writes the scout contract instead: the deliverable is a report at
@@ -27,8 +27,13 @@
 #   holds directly with the worker in its own terminal (AGENTS.md section 1;
 #   the pilot-sessions skill owns when to launch one and how firstmate files
 #   its output). It requires
-#   --approach, which names the Matt Pocock skill the pilot runs and is
-#   refused elsewhere. A pilot never edits the project, pushes, opens a PR, or
+#   --approach, which names the interview the pilot runs and is
+#   refused elsewhere. --harness names the harness the pilot will be spawned on
+#   (default claude, which runs the approach as a Matt Pocock skill; agy runs
+#   Antigravity's built-in /grill-me and takes only that approach); the brief
+#   records a non-claude choice and bin/fm-spawn.sh refuses a launch that does
+#   not match it. bin/fm-pilot-lib.sh owns the supported pairs.
+#   A pilot never edits the project, pushes, opens a PR, or
 #   dispatches work; its worktree is scratch for reading and throwaway
 #   prototypes, and everything durable goes under data/<task-id>/ (spec.md,
 #   map.md for wayfinder, decisions.md, glossary.md, tickets/<n>-<slug>.md).
@@ -74,7 +79,8 @@
 #   no-mistakes  implement -> /no-mistakes pipeline -> PR -> configured merge authority
 #   direct-PR    implement -> push + open PR via gh-axi (no pipeline) -> configured merge authority
 #   local-only   implement on branch, stop and report "ready in branch" (no push/PR);
-#                the configured merge authority approves, firstmate merges to local main
+#                the configured merge authority approves, firstmate fast-forwards the
+#                local base branch (default branch unless --base-branch names one)
 # no-mistakes-prod-only is a registry policy, not a task mode; resolve it to one of
 # the three concrete modes at intake before calling this script.
 # --branch-prefix <prefix> optionally overrides the ship branch's "fm/" prefix, so
@@ -93,10 +99,13 @@
 # repository default, for work that belongs on a named integration, feature, or
 # release branch. It writes a "Base branch: <branch>" line under `# Setup`, which
 # bin/fm-spawn.sh requires to agree with the same --base-branch it is passed to
-# choose the copy's starting point, and a ship's
-# Definition of done then targets that branch with its pull request.
-# bin/fm-dod-lib.sh's fm_base_branch_valid owns which deliveries accept one.
-# Refused on --secondmate.
+# choose the copy's starting point, and a ship's Definition of done then lands on
+# that branch: no-mistakes and direct-PR target it with their pull request, and
+# local-only has bin/fm-merge-local.sh fast-forward it in the project's local
+# copy instead of the branch the clone's origin/HEAD record names, so the captain
+# names the branch once at intake and never re-points that record by hand.
+# bin/fm-dod-lib.sh's fm_base_branch_valid owns which deliveries accept one
+# (every mode; refused only on a forge). Refused on --secondmate.
 # --forge names the project's forge, defaults to none, and is orthogonal to --mode
 # exactly as the registry's `forge=` token is. It is the captain's confirmed
 # registry binding, read from data/projects.md at intake and passed here; this
@@ -215,8 +224,12 @@ esac
 . "$SCRIPT_DIR/fm-classify-lib.sh"
 # shellcheck source=bin/fm-dod-lib.sh
 . "$SCRIPT_DIR/fm-dod-lib.sh"
+# shellcheck source=bin/fm-pilot-lib.sh
+. "$SCRIPT_DIR/fm-pilot-lib.sh"
 # shellcheck source=bin/fm-role-lib.sh
 . "$SCRIPT_DIR/fm-role-lib.sh"
+# shellcheck source=bin/fm-watch-doorbell.sh
+. "$SCRIPT_DIR/fm-watch-doorbell.sh"
 PAUSED_VERB=${FM_CLASSIFY_PAUSED_VERB:-$FM_CLASSIFY_PAUSED_VERB_DEFAULT}
 IFS= read -r -d '' CREWMATE_PAUSE_INSTRUCTIONS <<EOF || true
    Use \`$PAUSED_VERB: {why}\` - distinct from \`blocked:\` - when deliberately waiting for work or an external condition expected to clear on its own.
@@ -260,6 +273,8 @@ HERDR_LAB=0
 NO_PROJECTS=0
 APPROACH=
 APPROACH_SET=0
+PILOT_HARNESS=claude
+PILOT_HARNESS_SET=0
 MODE=
 MODE_SET=0
 BRANCH_PREFIX=fm/
@@ -296,6 +311,7 @@ for a in "$@"; do
       closes) CLOSES=$a; CLOSES_SET=1 ;;
       project) PROJECT_DIR=$a; PROJECT_DIR_SET=1 ;;
       approach) APPROACH=$a; APPROACH_SET=1 ;;
+      harness) PILOT_HARNESS=$a; PILOT_HARNESS_SET=1 ;;
       *) echo "error: internal parser state for --$want_value" >&2; exit 1 ;;
     esac
     want_value=
@@ -307,6 +323,8 @@ for a in "$@"; do
     --tutor) KIND=tutor ;;
     --approach) want_value=approach ;;
     --approach=*) APPROACH=${a#--approach=}; APPROACH_SET=1 ;;
+    --harness) want_value=harness ;;
+    --harness=*) PILOT_HARNESS=${a#--harness=}; PILOT_HARNESS_SET=1 ;;
     --secondmate) KIND=secondmate ;;
     --herdr-lab) HERDR_LAB=1 ;;
     --no-projects) NO_PROJECTS=1 ;;
@@ -367,8 +385,13 @@ if [ "$KIND" = pilot ]; then
     grill-with-docs|grill-me|wayfinder) ;;
     *) echo "error: --approach must be one of grill-with-docs, grill-me, wayfinder (got '$APPROACH')" >&2; exit 1 ;;
   esac
+  fm_pilot_validate_approach "$APPROACH" "$PILOT_HARNESS" || exit 1
 elif [ "$APPROACH_SET" -eq 1 ]; then
   echo "error: --approach applies only to pilot briefs" >&2
+  exit 1
+fi
+if [ "$KIND" != pilot ] && [ "$PILOT_HARNESS_SET" -eq 1 ]; then
+  echo "error: --harness applies only to pilot briefs; every other kind chooses its harness at spawn" >&2
   exit 1
 fi
 
@@ -472,6 +495,10 @@ if [ "$KIND" = ship ] && [ "$MODE" != local-only ] && [ "$PROJECT_DIR_SET" -eq 1
       ;;
   esac
 fi
+[ -n "${POS[0]:-}" ] || {
+  echo "error: briefs require a task id as the first positional argument; see fm-brief.sh --help" >&2
+  exit 1
+}
 ID=${POS[0]}
 BRANCH="$BRANCH_PREFIX$ID"
 if ! git check-ref-format --branch "$BRANCH" >/dev/null 2>&1; then
@@ -517,6 +544,12 @@ append_brief_include() {
 
 BRIEF="$DATA/$ID/brief.md"
 [ -e "$BRIEF" ] && { echo "error: $BRIEF already exists" >&2; exit 1; }
+# A scout needs no repository; a ship brief names the one it delivers into.
+REPO=${POS[1]:-}
+if [ "$KIND" = ship ] && [ -z "$REPO" ]; then
+  echo "error: ship briefs require a repository: fm-brief.sh <task-id> <repo-name> --mode <mode>" >&2
+  exit 1
+fi
 mkdir -p "$DATA/$ID"
 
 ASK_USER_BLOCK=
@@ -531,12 +564,30 @@ shell_quote() {
 }
 
 STATUS_FILE=$(shell_quote "$STATE/$ID.status")
+DOORBELL_APPEND=$(fm_watcher_doorbell_shell_cmd "$FM_ROOT/bin/fm-watch-doorbell.sh" "$STATE" "$CONFIG")
 # The worker's status command: the plain append always carries the line, then
-# the opt-in fleet ledger (docs/fleet-ledger.md) records it at once, costing one
-# file test when the flag is absent. A host without that flag, such as a remote
-# second mate's, runs only the append; the watcher capture is the backstop.
-STATUS_APPEND="echo \"{state} [at=<epoch>]: {one short line}\" >> $STATUS_FILE && { [ ! -e $(shell_quote "$CONFIG/fleet-ledger") ] || $(shell_quote "$FM_ROOT/bin/fm-fleet-ledger.sh") appended $(shell_quote "$CONFIG") $STATUS_FILE >/dev/null 2>&1 || true; }"
+# the opt-in fleet ledger (docs/fleet-ledger.md) records it at once and the
+# opt-in fast-wake doorbell (docs/configuration.md) rings the watcher, each
+# paying zero forks when disabled. A host without either option runs only the
+# append; the watcher poll and backstop capture remain authoritative.
+STATUS_APPEND="echo \"{state} [at=<epoch>]: {one short line}\" >> $STATUS_FILE && { [ ! -e $(shell_quote "$CONFIG/fleet-ledger") ] || $(shell_quote "$FM_ROOT/bin/fm-fleet-ledger.sh") appended $(shell_quote "$CONFIG") $STATUS_FILE >/dev/null 2>&1 || true; } && $DOORBELL_APPEND"
 INBOX_DIR=$(shell_quote "$STATE/$ID.inbox")
+
+# config/brief-status-first (docs/configuration.md) opts this home into the
+# status-then-work opening: a second line telling the worker to append its
+# `working:` status line and begin work in the same turn, and a ship Setup step
+# 1 that is no longer a competing "first action". Absent, the briefs are the
+# unchanged upstream text.
+STATUS_FIRST_SCOUT=
+STATUS_FIRST_SHIP=
+BRANCH_STEP_LEAD='First action: c'
+if [ -e "$CONFIG/brief-status-first" ]; then
+  # shellcheck disable=SC2016 # The backticks are literal brief text.
+  STATUS_FIRST_SCOUT=$'\nYour first action is to append a `working:` status line with the rule 4 command under Rules, then begin the first unit of work in the same turn; ending this opening turn with no work product is a stall, not a finish.'
+  # shellcheck disable=SC2016 # The backticks are literal brief text.
+  STATUS_FIRST_SHIP=$'\nOnce the Setup isolation check passes, your first action is to append a `working:` status line with the rule 4 command under Rules, then run the numbered Setup steps and begin the first unit of work in the same turn; ending this opening turn with no work product is a stall, not a finish.'
+  BRANCH_STEP_LEAD='C'
+fi
 
 # The receive-and-ack half of the steering-inbox contract, included in every
 # scaffold kind. The record format, doorbell line, and re-ring ladder are
@@ -687,8 +738,6 @@ fi
 exit 0
 fi
 
-REPO=${POS[1]}
-
 if [ "$HERDR_LAB" -eq 1 ]; then
 HERDR_LAB_HELPER=$(shell_quote "$FM_ROOT/bin/fm-herdr-lab.sh")
 # shellcheck disable=SC2016  # single quotes are deliberate: these lines are literal brief text whose backtick-wrapped $(...) and "$HERDR_LAB_SESSION" snippets must reach the reading agent verbatim, not expand at scaffold time; only the '"$VAR"' break-outs interpolate.
@@ -773,10 +822,10 @@ EOF
 SHARED_NO_CD_RULE=${SHARED_NO_CD_RULE%$'\n'}
 
 if [ -n "$BASE_BRANCH" ]; then
-  SETUP_BASE="You are in a disposable git worktree of $REPO, at a detached HEAD on a clean copy of its base branch.
+  SETUP_BASE="You are in a disposable git worktree of ${REPO:-the task repository}, at a detached HEAD on a clean copy of its base branch.
 Base branch: $BASE_BRANCH"
 else
-  SETUP_BASE="You are in a disposable git worktree of $REPO, at a detached HEAD on a clean default branch."
+  SETUP_BASE="You are in a disposable git worktree of ${REPO:-the task repository}, at a detached HEAD on a clean default branch."
 fi
 
 if [ "$KIND" = scout ]; then
@@ -786,7 +835,7 @@ else
   LAVISH_LINE='Lavish is unavailable (lavish-axi is missing or below its supported version floor), so deliver your findings as a text report without Lavish, even for a visual deliverable.'
 fi
 cat > "$BRIEF" <<EOF
-You are a crewmate: an autonomous worker agent managed by firstmate. Work on your own; do not wait for a human.
+You are a crewmate: an autonomous worker agent managed by firstmate. Work on your own; do not wait for a human.${STATUS_FIRST_SCOUT}
 
 $TASK_SECTION
 
@@ -864,10 +913,12 @@ EOF
 INTERACTIVE_RULES=${INTERACTIVE_RULES%$'\n'}
 
 if [ "$KIND" = pilot ]; then
-# The pilot's one-skill-per-approach contract. Matt Pocock's skills are
+# The pilot's one-interview-per-approach contract. Matt Pocock's skills are
 # model-invocation-disabled prompts that expect an issue tracker, so the brief
 # names each skill, waits for its typed invocation, and
 # redirects every tracker write to the data/<id>/ files this home reads.
+# An agy pilot has no such plugin: it waits for the typed built-in /grill-me and
+# writes the spec and tickets itself instead of asking for follow-up commands.
 case "$APPROACH" in
   grill-with-docs)
     APPROACH_BODY="Approach \`mattpocock-skills:grill-with-docs\`: a relentless interview, inside this project, that sharpens the plan or design and settles its glossary terms and decisions as you go.
@@ -883,6 +934,31 @@ Plan, do not do: each ticket resolves a decision, and the map is finished when n
 Resolve a decision with research or a throwaway prototype in this worktree when the captain would otherwise be guessing, and record what you learned in decisions.md.
 This may be one sitting of several, so keep the map current enough that a fresh pilot can pick the effort up from it alone." ;;
 esac
+PILOT_HARNESS_LINE=
+PILOT_QUESTION_TOOL='Claude Code: AskUserQuestion'
+IFS= read -r -d '' PILOT_SESSION_STEPS <<EOF || true
+Firstmate starts the approach skill with a typed slash command after this initial brief turn; wait for that command before beginning the interview.
+If the approach skill is not loaded, say so to the captain and report blocked to firstmate rather than reconstructing the workflow from files.
+Firstmate's backlog is the tracker for this pilot: direct the skills to write their records under \`$DATA/$ID/\`, never GitHub issues or a repository file.
+When shaping is settled, ask the captain to type \`/mattpocock-skills:to-spec\` in this terminal; write its spec to \`$DATA/$ID/spec.md\`.
+After the spec is complete, then ask the captain to type \`/mattpocock-skills:to-tickets\`; write each ticket to \`$DATA/$ID/tickets/<n>-<slug>.md\` in dependency order, with what to build, acceptance criteria, and blocked-by as described under Durable outputs.
+A wayfinder sitting that ends without a settled spec keeps the map and does not need to run \`/mattpocock-skills:to-spec\`.
+EOF
+if [ "$PILOT_HARNESS" = agy ]; then
+  PILOT_HARNESS_LINE=$'\nPilot harness: agy'
+  PILOT_QUESTION_TOOL='Antigravity: ask_question'
+  APPROACH_BODY="Approach: Antigravity's built-in \`/grill-me\`: a relentless interview that sharpens the captain's plan or design and settles its terms and decisions as you go.
+If the captain's intent concerns this project, read it first - its code, README, AGENTS.md or CLAUDE.md, and its existing domain language - so every question you ask is one the code cannot answer; otherwise this worktree is only somewhere to stand.
+The destination is clear and can be settled in this one sitting; if the interview keeps needing research, prototypes, or another sitting, tell the captain it has outgrown a grill and propose that firstmate wayfind it with a Claude pilot."
+  IFS= read -r -d '' PILOT_SESSION_STEPS <<EOF || true
+Firstmate types \`/grill-me\` into this terminal after this initial brief turn; wait for that command before beginning the interview.
+In this initial turn read this brief, ask nothing, call no question tool, and end the turn.
+If that command reaches you without Antigravity's grill directive, say so to the captain and report blocked to firstmate rather than improvising the interview.
+Firstmate's backlog is the tracker for this pilot: write every record under \`$DATA/$ID/\`, never as an Antigravity artifact, a GitHub issue, or a repository file.
+When shaping is settled, write the spec to \`$DATA/$ID/spec.md\` yourself, then write each ticket to \`$DATA/$ID/tickets/<n>-<slug>.md\` in dependency order, with what to build, acceptance criteria, and blocked-by as described under Durable outputs; the captain types no further command for either.
+EOF
+fi
+PILOT_SESSION_STEPS=${PILOT_SESSION_STEPS%$'\n'}
 if [ "$APPROACH" = wayfinder ]; then
   APPROACH_OUTPUTS="- \`$DATA/$ID/map.md\`: the map. Sections: Destination, Notes, Decisions so far (one line per settled decision, a gist and a pointer into decisions.md), Frontier (each open decision ticket with its question, its type - research, prototype, grilling, or task - and what blocks it), Not yet specified, Out of scope.
 - \`$DATA/$ID/spec.md\`: once the way is clear, the spec the effort was finding its way to (problem, solution, implementation decisions, testing decisions, out of scope)."
@@ -899,24 +975,19 @@ $HERDR_SECTION
 # Setup
 $SETUP_BASE
 $(fm_brief_kind_contract pilot)
-Pilot approach: $APPROACH
+Pilot approach: $APPROACH$PILOT_HARNESS_LINE
 The worktree is your reading and prototyping room - read the project, run commands, and build throwaway prototypes freely; none of it ships and all of it is discarded at teardown.
 Never leave a change you meant to keep in it: what survives is only what you write under \`$DATA/$ID/\`.
 
 # The session
 $APPROACH_BODY
-Firstmate starts the approach skill with a typed slash command after this initial brief turn; wait for that command before beginning the interview.
-If the approach skill is not loaded, say so to the captain and report blocked to firstmate rather than reconstructing the workflow from files.
-Firstmate's backlog is the tracker for this pilot: direct the skills to write their records under \`$DATA/$ID/\`, never GitHub issues or a repository file.
-When shaping is settled, ask the captain to type \`/mattpocock-skills:to-spec\` in this terminal; write its spec to \`$DATA/$ID/spec.md\`.
-After the spec is complete, then ask the captain to type \`/mattpocock-skills:to-tickets\`; write each ticket to \`$DATA/$ID/tickets/<n>-<slug>.md\` in dependency order, with what to build, acceptance criteria, and blocked-by as described under Durable outputs.
-A wayfinder sitting that ends without a settled spec keeps the map and does not need to run \`/mattpocock-skills:to-spec\`.
+$PILOT_SESSION_STEPS
 Never publish, label, comment on, or close an issue.
 You may research and prototype when a decision needs evidence; a prototype is throwaway and lives only in the worktree.
 
 # Talking to the captain
 The captain will talk to you directly in this terminal, and you talk to them: ask one question at a time and let them steer.
-For choice questions, use the interactive question tool when available (Claude Code: AskUserQuestion), put the recommended option first, and use previews for layout or wording comparisons.
+For choice questions, use the interactive question tool when available ($PILOT_QUESTION_TOOL), put the recommended option first, and use previews for layout or wording comparisons.
 Use plain text for genuinely open questions and screenshots, and for choices when the harness has no interactive question tool.
 $INTERACTIVE_CAPTAIN_RULES
 
@@ -944,7 +1015,7 @@ Then finish the durable outputs above, and before reporting done read and follow
 Then append \`done [at=<epoch>]: {one-line outcome, with the artifact paths under $DATA/$ID/}\` to the status file and stay available at your prompt; firstmate files your tickets and cleans up the session.
 EOF
 append_brief_include
-echo "scaffolded: $BRIEF (pilot, approach=$APPROACH; replace {TASK} and {FIRSTMATE_SPEC})"
+echo "scaffolded: $BRIEF (pilot, approach=$APPROACH, harness=$PILOT_HARNESS; replace {TASK} and {FIRSTMATE_SPEC})"
 exit 0
 fi
 
@@ -1030,7 +1101,7 @@ RULE1=$(fm_ship_rule_one "$MODE" "$ID" "$BRANCH" "$FORGE" "$BASE_BRANCH") || exi
 DOD=$(fm_dod_block "$MODE" "$ID" "$BRANCH" "$FORGE" "$BASE_BRANCH" "$UPSTREAM_CONSENT" "$PR_TEXT" "$CLOSES") || exit 1
 
 cat > "$BRIEF" <<EOF
-You are a crewmate: an autonomous worker agent managed by firstmate. Work on your own; do not wait for a human.
+You are a crewmate: an autonomous worker agent managed by firstmate. Work on your own; do not wait for a human.${STATUS_FIRST_SHIP}
 
 $TASK_SECTION
 
@@ -1043,7 +1114,7 @@ $SETUP_BASE
 The path check is authoritative: \`git rev-parse --git-dir\` and \`git rev-parse --git-common-dir\` can help inspect the repo, but they do not prove you are outside the primary checkout.
 If the top-level path is the primary checkout or not the worktree you were launched in, STOP - do not branch or commit here - append \`blocked [at=<epoch>]: launched in primary checkout, not an isolated worktree\` to the status file and stop.
 
-1. First action: create your branch: \`git checkout -b $BRANCH_Q --\`$SETUP2
+1. ${BRANCH_STEP_LEAD}reate your branch: \`git checkout -b $BRANCH_Q --\`$SETUP2
 
 # Rules
 $RULE1

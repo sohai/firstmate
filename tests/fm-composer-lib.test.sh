@@ -1372,6 +1372,26 @@ test_matrix_grok_1077_fast_model_title() {
   pass "matrix: grok 1.0.77's Fast-model approval title is empty while typed and unobserved titles stay safe"
 }
 
+test_matrix_grok_neon_approval_title() {
+  local top idle typed bottom effort title
+  top='  ╭'$(_grok_rule 74)'╮'
+  idle='  │ ❯'"$(printf '%*s' 72 '')"'│'
+  typed='  │ ❯ pending'"$(printf '%*s' 64 '')"'│'
+  for effort in low medium high; do
+    bottom=$(_grok_titled_bottom 74 "Gemini 4 Neon ($effort) · always-approve")
+    assert_screen "neon $effort idle" empty "$CAPS_TMUX" "$top"$'\n'"$idle"$'\n'"$bottom" 1
+    assert_screen "neon $effort cursorless" empty "$CAPS_STYLED" "$top"$'\n'"$idle"$'\n'"$bottom"
+    assert_screen "neon $effort typed" pending "$CAPS_PLAIN" "$top"$'\n'"$typed"$'\n'"$bottom"
+  done
+  for title in 'Gemini 4 Neon (xhigh)' 'Gemini 4 Neon Fast (low)' 'Gemini 4 (low)'; do
+    bottom=$(_grok_titled_bottom 74 "$title · always-approve")
+    assert_screen "unverified $title" unknown "$CAPS_TMUX" "$top"$'\n'"$idle"$'\n'"$bottom" 1
+  done
+  bottom=$(_grok_titled_bottom 77 'Gemini 4 Neon (low)')
+  assert_screen "neon overhang" unknown "$CAPS_TMUX" "$top"$'\n'"$idle"$'\n'"$bottom" 1
+  pass "matrix: Grok Neon approval titles prove aligned composers only"
+}
+
 # <count> box-drawing rule glyphs, one glyph per iteration so the emitted width
 # never depends on whether ${#} counts bytes or characters in the ambient locale.
 _grok_rule() {  # <count>
@@ -1775,6 +1795,7 @@ test_matrix_grok_titled_bottom_border
 test_matrix_claude_titled_top_rule
 test_matrix_grok_144_approval_titled_bottom_border
 test_matrix_grok_1077_fast_model_title
+test_matrix_grok_neon_approval_title
 test_matrix_kimi_bordered_shell_glyph_box
 test_matrix_claude_inside_zellij_ansi_dump
 test_strict_blank_row_divergence

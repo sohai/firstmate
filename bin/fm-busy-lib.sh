@@ -48,6 +48,14 @@
 #   cortex-hook      Cortex Code per-task plugin hooks (UserPromptSubmit opens;
 #                    Stop, which also fires on an Escape interrupt, and
 #                    SessionEnd close)
+#   abacusai-hook    Abacus AI CLI per-task --settings hooks (UserPromptSubmit
+#                    and PostToolUse open; Stop, StopFailure, and SessionEnd
+#                    close). An
+#                    interrupt fires no hook, so after its own interrupt
+#                    fm-control writes:
+#   abacusai-screen  the idle close read from the version-pinned interrupt
+#                    screen check in bin/fm-abacusai-lib.sh, or unknown when
+#                    that check cannot prove the turn ended
 #   kiro-hook        Kiro V2 agent-config hooks (userPromptSubmit opens; stop
 #                    closes) - kiro's ONLY state source; its per-turn stop hook
 #                    also keeps the turn-ended notification touch
@@ -339,6 +347,7 @@ fm_busy_sources_for_harness() {  # <harness>
     gemini*) adapter=gemini-hook ;;
     devin) adapter=devin-hook ;;
     cortex) adapter=cortex-hook ;;
+    abacusai) adapter='abacusai-hook abacusai-screen' ;;
     hermes) adapter=hermes-hook ;;
     commandcode) adapter=commandcode-mod ;;
     polytoken) adapter=polytoken-hook ;;
@@ -1010,6 +1019,15 @@ fm_busy_rovo_tail_busy() {
 fm_busy_agy_tail_busy() {
   grep -v '^[[:space:]]*$' | tail -12 \
     | grep -qiE 'esc[[:space:]]+to[[:space:]]+cancel'
+}
+
+# fm_busy_agy_tail_idle: 0 when the pinned status row shows agy's idle token,
+# `? for shortcuts`. Only the pilot launch consults it (bin/fm-pilot-lib.sh),
+# and only after the busy token is ruled out; fm_busy_classify still reports
+# unknown, never idle, for an agy pane without the busy token.
+fm_busy_agy_tail_idle() {
+  grep -v '^[[:space:]]*$' | tail -3 \
+    | grep -qE '^[[:space:]]*\?[[:space:]]+for[[:space:]]+shortcuts'
 }
 
 # --- launch-prompt signatures (fm_busy_launch_prompt_parked) ----------------

@@ -23,6 +23,7 @@ new_case() {
   cat > "$FAKEBIN/quota-axi" <<SH
 #!/usr/bin/env bash
 printf '%s %s %s\n' "\${CLAUDE_CONFIG_DIR-unset}" "\${QUOTA_AXI_SNAPSHOT-unset}" "\$*" >> '$CASE/reads'
+printf '%s %s\n' "\${QUOTA_AXI_CLAUDE_PROFILES-unset}" "\${QUOTA_AXI_CLAUDE_SWAP-unset}" >> '$CASE/lanes'
 [ ! -f "\$CLAUDE_CONFIG_DIR/sleep" ] || sleep "\$(cat "\$CLAUDE_CONFIG_DIR/sleep")"
 [ -f "\$CLAUDE_CONFIG_DIR/quota.json" ] || exit 1
 cat "\$CLAUDE_CONFIG_DIR/quota.json"
@@ -32,10 +33,11 @@ SH
 }
 
 # account <dir> <all_models-percent> <all_models-spendPriority> [runway] [model-scope-spendPriority] [usableRunwaySeconds]
-# A Claude root whose profile-only read reports these numbers.
+# A file-backed Claude root whose profile-only read reports these numbers.
 account() {
   local dir=$1 pct=$2 sp=$3 runway=${4:-through_reset} model_sp=${5:-} seconds=${6:-}
   mkdir -p "$dir"
+  : > "$dir/.credentials.json"
   jq -n --argjson pct "$pct" --argjson sp "$sp" --arg runway "$runway" --arg model_sp "$model_sp" --arg seconds "$seconds" '{
     schemaVersion: 5,
     providers: [{
@@ -187,6 +189,25 @@ test_ordinary_is_measured_from_the_default_root() {
   pass "ordinary is measured from the default ~/.claude root"
 }
 
+test_a_keychain_login_is_read_through_its_own_lane() {
+  local out rc
+  new_case keychain
+  account "$CASE/codeious" 98 0.77
+  rm -f "$CASE/codeious/.credentials.json"
+  printf '%s\n' "$CASE/codeious" > "$HOME_DIR/config/claude-account"
+  out=$(RUN_ENV="QUOTA_AXI_CLAUDE_PROFILES=$CASE/other:$CASE/codeious QUOTA_AXI_CLAUDE_SWAP=1" run_tool); rc=$?
+  expect_code 0 "$rc" "a keychain-backed pin should be measurable: $out"
+  assert_contains "$out" "row: $CASE/codeious  root=$CASE/codeious  scope=all_models  status=known  remaining=98%  spendPriority=0.77" \
+    "the pinned keychain login should show its own row"
+  assert_grep "$CASE/codeious unset --provider claude --json" "$CASE/reads" \
+    "a root without a credential file should be read through its ambient lane"
+  assert_no_grep "--profile-only" "$CASE/reads" "a keychain login is not read in profile-only mode"
+  assert_grep "unset unset" "$CASE/lanes" \
+    "the ambient read should drop the profile and swap lists so only the pinned lane is reported"
+  assert_no_choice "$out"
+  pass "a keychain-backed Claude pin is read through its own directory's lane, with other lanes excluded"
+}
+
 test_absent_or_malformed_lists_refuse() {
   local out rc
   new_case refuse
@@ -214,6 +235,7 @@ test_single_pin_is_measured_in_isolation() {
 }
 
 test_single_pin_is_measured_in_isolation
+test_a_keychain_login_is_read_through_its_own_lane
 test_two_accounts_print_their_own_rows
 test_the_model_scope_is_printed
 test_exhausted_and_unreadable_accounts_print_facts

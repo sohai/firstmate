@@ -30,6 +30,8 @@
 # Folder trust: harnesses are launched with the repo root as cwd, which the
 # operator's machine has normally already trusted; a trust dialog is a real
 # unreadable-composer state and correctly fails that harness's check.
+# Set FM_COMPOSER_GROK_NEON_DIR to an already trusted scratch git root for
+# just the unified Grok worker check on an account with gemini-4-neon.
 set -u
 
 # shellcheck source=tests/lib.sh
@@ -81,11 +83,19 @@ check_harness_idle_empty() {  # <name> <launch-cmd...>
   local name=$1 win="hx-$1" verdict='' i=0 budget=${FM_COMPOSER_MATRIX_LIVE_POLLS:-45} version dismissed=0 startup_screen
   shift
   version=$(harness_version "$1")
-  tmux -L "$SOCKET" new-window -d -t "$SESSION:" -n "$win" -c "$ROOT" -- "$@" \
+  tmux -L "$SOCKET" new-window -d -t "$SESSION:" -n "$win" -c "${FM_COMPOSER_GROK_NEON_DIR:-$ROOT}" -- "$@" \
     || fail "$name ($version): could not launch in the isolated tmux server"
   while [ "$i" -lt "$budget" ]; do
     verdict=$(fm_tmux_composer_state "$SESSION:$win")
-    [ "$verdict" = empty ] && break
+    if [ "$verdict" = empty ]; then
+      # Startup can briefly show the previous model or its default effort.
+      [ "$name" != grok-neon ] && break
+      startup_screen=$(tmux -L "$SOCKET" capture-pane -p -t "$SESSION:$win" 2>/dev/null || true)
+      case "$startup_screen" in
+        *'Gemini 4 Neon (medium) · always-approve'*) break ;;
+      esac
+      verdict=waiting-for-neon
+    fi
     i=$((i + 1))
     # A fresh harness may park on a vendor update-available modal (observed
     # live: codex 0.146.0 and opencode 1.14.46), which the strict classifier
@@ -166,6 +176,13 @@ check_harness_idle_cursorless() {  # <name> <version> <target>
     pass "$name ($version): the same idle pane read cursorless is not pending (verdict: $verdict)"
   fi
 }
+
+if [ -n "${FM_COMPOSER_GROK_NEON_DIR:-}" ]; then
+  command -v grok >/dev/null 2>&1 || fail "grok absent, cannot verify Neon"
+  CMX_REQUIRE_CURSORLESS_EMPTY=1 check_harness_idle_empty grok-neon grok \
+    --always-approve --model gemini-4-neon --reasoning-effort medium
+  exit "$FAILED"
+fi
 
 # --- 1. Every installed verified harness must reach a proven-empty composer --
 for h in claude codex opencode pi grok kimi muse; do

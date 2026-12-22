@@ -1,22 +1,22 @@
 # Grok Build
 
-The xAI `grok` TUI is Claude-Code-compatible.
-Verified initially on 2026-06-29 with 0.2.73, slash submission on 2026-07-03 with 0.2.82, effort on 2026-07-13 with 0.2.99, exit on 2026-07-19 with 0.2.103, and folder trust, the training opt-in, and unsent composer delivery on 2026-09-24 with 1.0.41.
-Launch shape: `grok --always-approve "$(cat <brief>)"`.
+Verified the unified Grok Build 2.0.21 worker on tmux with Gemini 4 Neon through Cursor on 2026-12-15.
+The [composer matrix](../../../../../docs/verification/runtime-backends.md#composer-classification-matrix) records the live guard and earlier title variants.
+The spawn passes the encoded brief as a positional prompt with `--always-approve`.
 
 ## Operating facts
 
 | Fact | Value |
 |---|---|
-| Busy state | The last rendered-tail fallback, isolated to Grok pending a semantic source: ASCII mid-turn `Ctrl+c:cancel`, absent from idle bar `Shift+Tab:mode │ Ctrl+.:shortcuts`, never the locale-fragile braille spinner. |
+| Busy state | Mid-turn `Ctrl+c:cancel` is absent from the idle bar `Shift+Tab:mode │ Ctrl+x:shortcuts` and the startup queue. |
 | Exit | `/exit` prints `Resume this session with: grok --resume <session-id>`; fallback is `Ctrl+Q` twice within 1000ms, `Ctrl+D` quits in VS Code-family terminals, and `Ctrl+C` interrupts. |
-| Interrupt | Single `Ctrl+C`; Escape only focuses scrollback. |
+| Interrupt | After a single `Ctrl+C`, check for `Turn cancelled by user` or a restored draft. |
 | Skill | `/<skill>`, for example `/no-mistakes`, with end-to-end user-skill discovery, invocation, and real `no-mistakes axi run` evidence; the popup may consume Enter and fill an argument placeholder, requiring a real second Enter. |
 | Autonomy | `--always-approve`, footer `· always-approve`, verified unattended; `--permission-mode bypassPermissions` is stronger equivalent. |
 | Marker | `GROK_AGENT=1` on child or tool processes in 0.2.73 and no `CLAUDECODE`; a 1.0.0 hook instead had `GROK_HOOK_EVENT`, `GROK_HOOK_NAME`, `GROK_SESSION_ID`, and `GROK_WORKSPACE_ROOT` without `GROK_AGENT`, so ancestry guarantees identity. |
 | Resume | `grok --resume <session-id>`, or `grok -c` / `--continue` for cwd latest; `--fork-session` creates a new id. |
-| Model | `--model <model>`; discover current account models with `grok models`. |
-| Effort | `--reasoning-effort <low\|medium\|high>`, alias `--effort`; version 0.2.99 rejects `xhigh` and `max` with `use one of: high, medium, low`; `references/common/model-and-effort.md` owns fallback and unsupported-value handling. |
+| Model | Check `grok models` for `gemini-4-neon` on a Cursor login before selecting it with `--model`. |
+| Effort | Neon accepted `--reasoning-effort` at low, medium and high (fallback in `references/common/model-and-effort.md`). |
 
 Reliable Grok rules must account for hook markers as well as the child fast path.
 `../../../docs/turnend-guard.md` under "Harness integrations" owns the marker contract.
@@ -26,40 +26,53 @@ Reliable Grok rules must account for hook markers as well as the child fast path
 Slash autocomplete can turn the first Enter into selection plus an argument hint, including `/no-mistakes`'s optional task argument or `/compact compaction instructions`, without submission.
 The shared classifier keeps that text pending, and retry sends the second Enter on both verified backends; Herdr may also prove a turn through native state.
 
-On 2026-07-03 two Grok 0.2.82 Herdr workers left `/no-mistakes` typed for minutes while send returned success.
-Old Herdr logic treated any pane delta as submission, including popup closure and placeholder fill.
-Tmux and Herdr now route captures through `../../../bin/fm-composer-lib.sh`, which classifies real text on every proven content row.
+A pane delta alone does not prove submission, because popup closure and placeholder fill also change the pane (observed with Grok 0.2.82 on Herdr, 2026-07-03).
+Tmux and Herdr route captures through `../../../bin/fm-composer-lib.sh`, which classifies real text on every proven content row.
 `../../../docs/herdr-backend.md` owns the boundary and `../../../tests/fm-backend-herdr.test.sh` covers it.
 
-On 2026-09-24, on the first dispatches after Grok was added to this fleet, a steer landed in the Grok 1.0.41 composer unsent.
-The pane showed `Enter:send now` and the text stayed pending.
-Verify delivery by peeking at the pane rather than trusting the send result, on anything time-critical to this harness.
-A hold that silently does not arrive is the worst message to lose.
+Wait for the queued brief to start and the model title to settle, since the startup bar can show `Ctrl+;:queue` and a previous effort.
+For time-critical steering, verify the inbox record moved into `handled/`.
+A successful send can leave text pending, including an unsent notification restored on interrupt.
+Check the entire draft before using the Enter key path to resubmit it.
 
 The "Run Grok Build in a project directory?" picker appears only outside a project, such as home, Desktop, Downloads, or `/tmp`.
 The spawn starts in the isolated git root, so that picker stays absent and needs no key.
 For unavoidable non-project launch, `[hints] project_picker_disabled = true` in `~/.grok/config.toml` suppresses the picker.
 The project picker and the folder-trust gate are separate dialogs.
-On 2026-09-24, on those same first dispatches, Grok 1.0.41 rendered a folder-trust gate in a linked git worktree.
-The dialog printed the primary checkout path, because a linked worktree's git root resolves to the main one, so the text reads exactly like a worktree-isolation violation when isolation is intact.
-Check the worker's real location with `/proc/<pid>/cwd`, never the path the dialog prints.
+Unified 2.0.21 asked "Do you trust the contents of this directory?" at a fresh git root.
+In a linked worktree 1.0.41 displayed the primary checkout path.
+Verify the actual pane working directory against task metadata and check the scope of the trust grant before answering.
 Answer the gate with the key path's Enter (`../../../bin/fm-send.sh <target> --key Enter`).
 `../../../bin/fm-send.sh` carries only Escape, Enter, and C-c, and a literal `y` has no sanctioned route.
-On 2026-09-24 Grok 1.0.41 persisted that answer to `~/.grok/trusted_folders.toml`, keyed by the path the dialog prints.
-That is the same store `../../../bin/fm-spawn.sh` deliberately does not write and calls a high-blast-radius write.
-In a linked worktree the trust therefore lands on the primary checkout, not the disposable copy, and it persists for every later Grok run there.
-This silently enables Grok project hooks for that checkout.
-Answering the gate is nonetheless the sanctioned route, because `../../../bin/fm-send.sh` has no other way to clear it.
-It is a knowing exception to the store-avoidance stance, not an oversight, so expect the new entry to appear in that file.
+Enter selects "Yes, proceed" and persists trust in `${GROK_HOME:-$HOME/.grok}/trusted_folders.toml`.
+Trust can enable project hooks for later sessions across the primary checkout.
+Confirm the worker processes the queued brief.
 
 ## Training opt-in
 
-On 2026-09-24, on the first dispatches after Grok was added to this fleet, Grok 1.0.41 offered "Help improve Grok".
-That opt-in retains prompts, traces, and metrics for training.
-It is off by default and must be left off.
-This fleet writes customer-facing privacy statements saying customer data and audio are not used for training, and sending our own prompts and traces to a provider for training while publishing that is not a trade to make silently.
+Leave "Help improve Grok" off if offered.
+On the Cursor login 2.0.21 showed no opt-in and `/privacy` displayed `Account managed` for coding data, retention and training.
+Verify the effective policy in the Cursor account before sending sensitive work.
+
+## MCP access
+
+Run `grok inspect --json` in the worker root and inspect only the server names and sources.
+Use `grok mcp doctor --json` for discovery diagnostics and `/mcps` in the worker for actual session readiness.
+Unified 2.0.21 reads user and project Grok `config.toml`, Claude configuration, user and project Cursor `mcp.json`, and project `.mcp.json`.
+The bundled MCP guide gives that precedence for duplicate names.
+Claude entries won over identically named Cursor servers in the live check, so `grok mcp list` alone missed active definitions.
+
+Check hosted Cursor connectors separately from local entries.
+Linear and Notion calls succeeded even when their local Cursor entries were unavailable.
+Grafana, ClickHouse, Metabase, Amplitude and Sentry required sign-in in the clean Grok home.
+Have the operator authenticate missing servers in `/mcps` and verify a read-only call in a fresh worker before routing dependent work.
+The daemon keeps separate session sign-ins that doctor cannot see.
+Do not assume Cursor's `mcp-auth.json` transfers to Grok or link credential stores.
 
 ## Composer
+
+The unified worker embeds `Gemini 4 Neon (medium) · always-approve` in an aligned rounded bottom border.
+The shared classifier also accepts the observed low and high titles.
 
 Fresh placeholder `Type a message...` uses dark 24-bit TRUECOLOR, not SGR-2.
 `fm_composer_strip_ghost` in `../../../bin/fm-composer-lib.sh` drops dim or faint and truecolor below `FM_COMPOSER_GHOST_LUMA_MAX`, default 128.

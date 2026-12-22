@@ -1,21 +1,21 @@
 # Antigravity CLI
 
 Antigravity's `agy` TUI, verified end to end with agy 1.2.0+ on Linux through the Herdr backend; on macOS only the agy 1.5.20 process name `antigravity` was observed.
-Verified as a full Firstmate harness (Primary, Secondmate, and Crewmate/Scout).
+Verified as a full Firstmate harness (Primary, Secondmate, and Crewmate/Scout), and as a `grill-me` pilot on the narrower terms under "Pilot sessions".
 `../../../../../docs/verification/agy.md` owns how every fact below was established and what is still unproven.
 
 ## Operating facts
 
 | Fact | Value |
 |---|---|
-| Binary | Absolute `agy` from `PATH`, refused if absent; the live process name is `agy` (agy 1.2.0 on Linux) or `antigravity` (agy 1.5.20 from Homebrew on macOS). |
+| Binary | Absolute `agy` from `PATH`, refused if absent; the live process name is `agy` (agy 1.2.0 on Linux) or `antigravity` (agy 1.5.6 started through a mise install's real file name on Linux, and agy 1.5.20 from Homebrew on macOS). |
 | Launch | `agy --prompt-interactive "<brief>" --model <id> --effort <level> --dangerously-skip-permissions`, with the resolved absolute binary; the brief auto-submits with no extra Enter. The spawn pre-registers the worktree in agy's trust store first, then waits for a busy turn (answering the folder-trust dialog if it renders anyway) before reporting success. |
 | Busy state | No hook or plugin writer, so nothing is armed and no record is seeded; on Herdr the native `working` status classifies busy, and everywhere else the `agy-regex` rendered-tail fallback in `../../../../../bin/fm-busy-lib.sh` does. |
 | Rendered tail | Busy status row carries `esc to cancel` on the left; the idle row shows `? for shortcuts` instead. The `Generating...` word beside the braille spinner is free-floating output and is not a signal. |
 | Turn end | No turn-end hook or notification touch exists; completion arrives through the worker status protocol and, on Herdr, the native return to `idle`. |
 | Exit | `/quit`, one Enter; the process exits. |
 | Interrupt | Single `Escape`, which prints the Interrupted row and leaves an idle composer with no repollution, so no clear key follows. |
-| Skill | No verified slash-skill form; use natural language. |
+| Skill | The built-in `/grill-me` typed into the idle composer is the one verified slash form; use natural language otherwise. |
 | Autonomy | `--dangerously-skip-permissions` auto-approves tool calls for the run. |
 | Marker | None; a live TUI carries no `AGY_*` or `ANTIGRAVITY_*` variable. |
 | Resume | `--continue` and `--conversation` exist but carry no verified pane-resume contract; use deterministic relaunch. |
@@ -39,6 +39,7 @@ The unauthenticated failure mode was not observed, so treat any auth prompt or r
 ## Detection
 
 Detected by ancestry alone: `../../../../../bin/fm-harness.sh` matches the anchored process names `agy` and `antigravity`, never `*agy*` or `*antigravity*`.
+The process name `exe` (agy's Linux command-sandbox init) counts as agy only when argv[0] has the basename `agy` or sits under a path component named exactly `antigravity-cli`; `../../../../../bin/fm-agy-process-lib.sh` owns that rule for detection, the session lock, and liveness.
 No environment marker is promoted: `AGENT=1` observed on a live TUI is an inherited launcher value, not an agy identity, and agy does not clear an inherited `CLAUDECODE` - but a structural agy ancestor now outranks that retained marker, which `../../../../../bin/fm-harness.sh` decides without depending on the spawn's own launch-boundary marker clearing.
 agy is included in the session-lock name vocabulary in `../../../../../bin/fm-session-lock-lib.sh`, allowing an agy session to hold a home session lock.
 
@@ -47,6 +48,14 @@ agy is included in the session-lock name vocabulary in `../../../../../bin/fm-se
 `../../../../../bin/fm-spawn.sh` arms no busy generation for agy and writes no sidecar, exactly because no writer could ever clear a seeded record.
 `fm_busy_agy_tail_busy` matches the pinned `esc to cancel` status row alone, hardcoded with no environment override, and `fm_busy_classify` reports `unknown agy-regex` rather than idle when it is absent, because a long turn can scroll the marker out of the captured tail.
 Teardown removes nothing agy-specific because the spawn leaves nothing behind.
+
+## Pilot sessions
+
+An agy pilot runs Antigravity's built-in `/grill-me`; Matt Pocock's plugin is Claude-only, so `grill-with-docs` and `wayfinder` are refused, and `../../../pilot-sessions/SKILL.md` owns the session around it.
+The command must be typed into the running TUI: carried on `--prompt-interactive`, agy 1.5.21 never injects the grill directive, even where it drops the `/grill-me` token from the prompt.
+So the brief rides the ordinary launch and `../../../../../bin/fm-pilot-lib.sh` types the command once the idle status row holds; that script owns the readiness, confirmation, and supported-backend contract.
+agy reports no turn outcome, so an initial turn that errored back to an idle composer still receives the command.
+Only tmux and Rex are verified for the invocation; every other backend is refused.
 
 ## Primary and secondmate integration
 

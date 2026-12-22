@@ -31,6 +31,49 @@ On macOS, agy 1.5.20 installed through Homebrew runs as a process that `ps -axo 
 `bin/fm-harness.sh` matches the anchored process names `agy` and `antigravity`, and the spawn clears `CLAUDECODE`, `PI_CODING_AGENT`, `GROK_AGENT`, and `FM_PI_HARNESS` at the launch boundary.
 `tests/fm-agy-harness.test.sh` pins the anchored match, the rejection of unrelated names containing the fragment, and that an inherited `CLAUDECODE` never outranks a real `agy` ancestor once the spawn clears it.
 
+### The antigravity binary name and the sandbox init (2026-11-12, agy 1.5.6 via mise, Linux x64)
+
+A mise install ships the executable as `antigravity-cli/<ver>/antigravity`, with `agy` a symlink to it.
+Linux names a process after the file name it was executed by, so the same binary reports a different process name depending on how it was started: `agy` through the symlink, `antigravity` through the real file name.
+
+```
+$ ls -l ~/.local/share/mise/installs/antigravity-cli/1.5.6/
+agy -> antigravity
+antigravity
+$ ps -o comm=,args= -p <pid>    # started as .../antigravity-cli/latest/agy
+agy             /home/<user>/.local/share/mise/installs/antigravity-cli/latest/agy
+$ ps -o comm=,args= -p <pid>    # started as .../antigravity-cli/1.5.6/antigravity
+antigravity     /home/<user>/.local/share/mise/installs/antigravity-cli/1.5.6/antigravity
+```
+
+The binary's Linux command sandbox re-executes its jail init through `/proc/self/exe` (the binary carries the `exec /proc/self/exe: %v` error string beside its `jail.Linux` configuration), and the kernel names such a process `exe` while argv[0] keeps the antigravity binary path.
+`exe` is generic, so that name alone does not identify agy.
+One rule, owned by `bin/fm-agy-process-lib.sh` and used by `bin/fm-harness.sh`, `bin/fm-session-lock-lib.sh`, `bin/fm-agent-process-lib.sh`, and `bin/backends/tmux.sh`: process name `agy` or `antigravity` is agy; process name `exe` is agy only when argv[0] has the basename `agy` or sits under a path component named exactly `antigravity-cli`.
+A bare `exe` with no argv[0] is never agy.
+The session lock does not anchor on an `exe` init while an `agy` or `antigravity` process is its direct parent; it anchors on that parent, the pid it used before `exe` was recognized, and falls back to the init only when no agy parent is visible.
+`tests/fm-agy-harness.test.sh` pins these shapes and the rejection of unrelated `exe` and `antigravityd` processes.
+
+### The sandbox init observed live (2026-12-08, agy 1.5.25, Linux x64)
+
+Real agy run with `--sandbox --print`, from a mise-shaped install path containing a space and again through a symlink to `/usr/bin/agy`, executing a tool command that printed its own process chain:
+
+```
+45 comm=bash argv0=bash
+1  comm=exe  argv0=<tmp>/home/John Doe/.local/share/mise/installs/antigravity-cli/1.5.25/antigravity.<n>.old
+```
+
+With `--sandbox`, the tool command runs in a PID namespace whose pid 1 is the jail init: process name `exe`, argv[0] the resolved binary path (`/usr/bin/agy` when started through that symlink), and no `agy` or `antigravity` parent visible from inside.
+`bin/fm-harness.sh` run from that command prints `agy`.
+Without `--sandbox`, the tool command's ancestor is the `antigravity` process itself and no `exe` init appears.
+Whether one init serves a whole session or a single command was not measured.
+
+Known limitation: the session-lock walk from inside a sandboxed command has only the init to anchor on, so it prints the namespace-local pid `1`.
+That pid names a different process outside the namespace, so a lock written from inside a sandboxed command would record a pid that host-side readers resolve to the host's init.
+The walk-past-`exe` rule above applies only where an agy parent is visible, which this sandbox shape never offers.
+The `.<n>.old` suffix is agy's self-update renaming the running binary; the argv[0] still sits under `antigravity-cli`.
+This limitation predates the argv[0] rule: in the `/usr/bin/agy` run the walk anchored on pid `1` before the rule existed, and the rule extends the same anchor to an install under a path containing a space, where the walk previously found no harness at all.
+Handling a namespace-local anchor differently is not implemented.
+
 ## Launch: positional prompt-interactive with auto-submit
 
 ```
@@ -156,7 +199,7 @@ $ herdr agent get w2:p1 --session fm-lab-firstmate-agy-ad-1599574-8823
 ```
 
 Herdr tracks agy natively (`antigravity-cli` integration, detected as `agent=agy`), so `fm_backend_herdr_pane_agent_state` returns `live` for every registered agy status and no exit-detection hardening was needed.
-The tmux adapter classifies the anchored process names `agy` and `antigravity` as `agent` through the shared name vocabulary in `bin/fm-agent-process-lib.sh`, the muse/omp precedent for short bare-word names.
+The tmux adapter classifies the anchored process names `agy` and `antigravity` as `agent` through the shared name vocabulary in `bin/fm-agent-process-lib.sh`, the muse/omp precedent for short bare-word names; `exe` reads as `agent` only with the argv[0] evidence above.
 agy is included in the session-lock name vocabulary in `bin/fm-session-lock-lib.sh` (`FM_HARNESS_RE` and `FM_HARNESS_NAMES`), recognizing an agy ancestor process as a verified session-lock holder.
 
 ## Composer: unknown by design
@@ -176,6 +219,37 @@ Durable steering held: a `bin/fm-send.sh` message landed in the task inbox, the 
 Same-copy relaunch held: `bin/fm-control.sh relaunch --note` replaced the worker in place on the identical worktree, model, and effort, the replacement verified both prior lines intact and appended `relaunched: done`.
 Exit held: `bin/fm-control.sh exit` stopped the worker, the registry returned `agent_not_found`, and the pane remained a lone shell in the worktree with all work intact.
 No automatic quota failover was exercised or claimed; every handoff above was an explicit supervised relaunch.
+
+## Pilot invocation: typed /grill-me only
+
+On 2026-12-05, `agy --version` printed `1.5.21` on macOS arm64, with model `gemini-4-neon-low`.
+`/grill-me` is built into the binary, and `agy plugin list` printed `No plugins installed.`
+Whether agy injected the built-in directive was read from the conversation record `~/.gemini/antigravity-cli/conversations/<id>.db`, whose id the `--log-file` log names as `Created conversation <id>`.
+
+```sh
+agy --log-file "$log" --prompt-interactive "/grill-me decide the farewell message." --model gemini-4-neon-low --effort low --dangerously-skip-permissions
+```
+
+Carried on `--prompt-interactive`, no `<GRILL_ME>` block reached the conversation record.
+A single-line prompt rendered with the `/grill-me` token removed, and a multi-line launch brief behind the token reached the model as literal text.
+Typing `/grill-me <text>` into the same TUI's composer and pressing Enter recorded `/grill-me is a [Slash Command]:` followed by the `<GRILL_ME>` interview directive, and the model asked through its `ask_question` tool.
+A pending `ask_question` keeps the `esc to cancel` status row, so an agy pilot waiting on a choice reads busy.
+
+`bin/fm-pilot-lib.sh` therefore waits for the idle `? for shortcuts` status row and types the command through `bin/fm-send.sh`.
+On tmux 3.8 `fm-send` confirmed the submission.
+On Rex `fm-send` reported `text not submitted ... (delivery unconfirmed; verdict=unknown)` for a command that had landed, and the pilot library confirmed it by the busy turn that followed.
+
+```text
+$ FM_AGY_PILOT_LIVE=1 FM_AGY_PILOT_LIVE_MODEL=gemini-4-neon-low bash tests/fm-agy-pilot-live-e2e.test.sh
+ok - agy 1.5.21 on tmux: the pilot brief turn ends, /grill-me is typed, and the built-in grill directive lands
+ok - agy 1.5.21 on rex: the pilot brief turn ends, /grill-me is typed, and the built-in grill directive lands
+ok - real rex: all state-changing calls stayed within this run's private server
+```
+
+That guard scaffolds a real pilot brief and runs the real agy on a private tmux socket and a private Rex server; it submits prompts, so it is opt-in.
+It launches agy itself rather than through `bin/fm-spawn.sh`; the portable spawn case in `tests/fm-agy-harness.test.sh` covers that path against a fake pane.
+Herdr, Orca, and the other backends were not exercised for a pilot and are refused.
+The interview past its first question, including the pilot writing its spec and tickets, was not exercised.
 
 ## Primary and secondmate integration
 
@@ -209,7 +283,7 @@ On macOS with agy 1.5.20, running the guard with that option printed `ok - agy 1
 ## What is still unproven
 
 The unauthenticated failure mode was never observed; this host's agy runs signed in, so any auth prompt is a fail-loud credential blocker, not a handled dialog.
-No slash-skill invocation form was verified, so skill invocation stays natural language.
+No slash-skill invocation form beyond the pilot's typed built-in `/grill-me` was verified, so skill invocation stays natural language.
 `--continue` and `--conversation` resume were never exercised; recovery uses deterministic relaunch from the brief on disk.
 
 ## Refreshing this record
@@ -219,4 +293,5 @@ Run the portable suite and the live guard after any agy upgrade, because the pro
 ```
 bin/fm-test-run.sh tests/fm-agy-harness.test.sh
 FM_AGY_SIGNALS_LIVE=1 bin/fm-test-run.sh tests/fm-agy-signals-live-e2e.test.sh
+FM_AGY_PILOT_LIVE=1 bin/fm-test-run.sh tests/fm-agy-pilot-live-e2e.test.sh
 ```
